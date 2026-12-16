@@ -222,6 +222,7 @@ $("connecter").onclick = async () => {
       : "À noter : il sera demandé à chaque connexion à la console.";
     $("reglages").hidden = false;
   } catch (e) {
+    if (link) { await link.close(); link = null; }   // libérer le port pour un nouvel essai
     message(["Connexion impossible : " + e.message], "erreur");
   }
 };

@@ -64,3 +64,24 @@ SUIVANT : validation par l'utilisateur, puis lot 1.
 Non fait dans ce lot : sorties DO (TCA9554) et entrées DI (lot 2) ; leur état à la mise sous tension reste à
 vérifier avant d'y brancher une sirène. Le diagnostic `system.json` n'indique pas encore l'Ethernet ni la SD.
 SUIVANT : essais sur la carte par l'utilisateur, validation, puis lot 2.
+
+## 4. Lot 1, correction : réception USB bloquée après l'installation (2026-12-17) — firmware 0.7.1
+
+Premier essai de la page d'installation par l'utilisateur : firmware installé (LED bleue clignotante), mais
+« la passerelle ne répond pas » à l'étape 2. Diagnostic sur la carte, depuis le PC de travail :
+
+- la carte émettait par l'USB, mais le PC ne pouvait plus rien lui envoyer (écriture bloquée côté PC) ;
+- un firmware d'essai minimal recevait bien : la plateforme fonctionne ;
+- le blocage a été reproduit : effacement, flashage, puis `HELLO` envoyé pendant le premier démarrage (comme
+  la page), avant `Serial.begin()`.
+
+Cause : défaut d'arduino-esp32 4.0.0 (HWCDC). Un paquet reçu avant `begin()` reste dans le FIFO matériel, et
+`begin()` efface le signal « paquet reçu » sans le lire : l'interruption ne revient plus. Un redémarrage par RTS
+ne débloque rien ; seul le chargeur ROM (esptool) vide le FIFO.
+
+Correction (`usb_out.cpp`) : le FIFO est vidé après `begin()`, puis s'il reste plein à deux vérifications
+espacées de 200 ms. La lecture se fait en section critique, sur le cœur de l'interruption. Vérifié sur la carte :
+réponse 1,1 s après le flashage malgré les `HELLO` envoyés pendant le démarrage, puis réception normale.
+
+Page d'installation : le port est refermé après un échec de connexion (il restait tenu par Chrome).
+Tests PC 33/33, compilation OK. Image : `passerelle-0.7.1.factory.bin`, à côté de la sauvegarde d'usine.

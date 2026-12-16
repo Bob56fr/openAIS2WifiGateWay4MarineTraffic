@@ -96,7 +96,7 @@ ou VS Code et jamais depuis Git Bash, plateforme pioarduino à figer si une mise
 
 ## État actuel
 
-Firmware v0.7 : lot 1 livré (portage sur le Waveshare : Ethernet, SD, RTC, LED RGB, buzzer, bouton BOOT, 16 Mo /
+Firmware v0.7.1 : lot 1 livré (portage sur le Waveshare : Ethernet, SD, RTC, LED RGB, buzzer, bouton BOOT, 16 Mo /
 PSRAM, installation par le navigateur et réglage par l'USB (D12), mot de passe de la console). Compile ; essais sur
 la carte à faire par l'utilisateur. SUIVANT : validation du lot 1, puis lot 2 (entrées, sorties, alarmes).
 
