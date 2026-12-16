@@ -56,9 +56,11 @@ WiFi du bord et mot de passe de la console. Rien ne passe par internet. Au lot 3
 Pages avec les firmwares signés ; d'ici là, la servir depuis le PC :
 
 ```sh
-cd firmware/tools/installer
-python -m http.server 8000        # puis ouvrir http://localhost:8000 dans Chrome ou Edge
+python firmware/tools/installer/serve.py   # depuis n'importe quel dossier ; puis http://localhost:8000 dans Chrome ou Edge
 ```
+
+(`python -m http.server` convient mal : lancé depuis un autre dossier, il affiche une liste de fichiers, et sous
+Windows il peut servir les `.js` en `text/plain`, que Chrome refuse de charger.)
 
 1. **Installer le firmware** : choisir `firmware.factory.bin`, cliquer, choisir le port USB de la carte. Première
    installation sur une carte neuve (démo Waveshare) : cocher « Effacer toute la mémoire ».
