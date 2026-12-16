@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Capture du trafic pour le débogage à distance, enregistrée dans la flash (LittleFS) puis
 // téléchargée dans l'archive de diagnostic.

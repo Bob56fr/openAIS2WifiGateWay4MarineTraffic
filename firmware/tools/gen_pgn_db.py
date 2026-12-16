@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RF-DIY.COM
 """Génère src/pgn_db.cpp (noms des PGN NMEA 2000 et des fabricants) à partir de la base canboat.
 
 Usage :

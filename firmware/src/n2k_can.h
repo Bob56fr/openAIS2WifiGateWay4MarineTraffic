@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 
 // NMEA 2000 via le contrôleur CAN intégré (nouveau pilote ESP-IDF esp_twai), 250 kbit/s,

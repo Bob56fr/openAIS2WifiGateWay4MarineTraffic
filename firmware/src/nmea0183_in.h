@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 
 // Entrées NMEA 0183 optocouplées : IN #1 sur UART1 (AIS), IN #2 sur UART2 (instruments)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #include "logbuf.h"
 #include <esp_attr.h>
 #include <esp_log.h>

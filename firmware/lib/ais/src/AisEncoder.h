@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Encodage de messages AIS (ITU-R M.1371) en phrases NMEA 0183 !AIVDM / !AIVDO.
 // C++ portable, sans dépendance Arduino : testable sur PC (voir firmware/test/host).

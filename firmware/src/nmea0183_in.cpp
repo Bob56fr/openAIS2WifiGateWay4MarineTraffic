@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #include "nmea0183_in.h"
 #include <Arduino.h>
 #include "driver/uart.h"

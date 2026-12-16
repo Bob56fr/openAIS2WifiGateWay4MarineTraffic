@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 
 // Port USB natif de l'ESP32-S3 = port COM virtuel NMEA 0183 côté PC.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 // Fabrique une archive avec ZipStream ; check_zip.py la relit avec le module zipfile de Python.
 #include <stdio.h>
 #include <string.h>

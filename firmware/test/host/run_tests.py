@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RF-DIY.COM
 """Vérifie la conversion NMEA 2000 -> AIS avec un décodeur indépendant (pyais).
 
 Usage : python run_tests.py <chemin de l'exécutable test_n2kais>

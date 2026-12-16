@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #include "display.h"
 #include <U8g2lib.h>
 #include <WiFi.h>

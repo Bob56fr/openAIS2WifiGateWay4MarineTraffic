@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Conversion des PGN AIS NMEA 2000 en phrases !AIVDM / !AIVDO.
 // Dépend de la bibliothèque NMEA2000 (ttlappalainen) pour le décodage des PGN.

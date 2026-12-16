@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Diagnostic à distance : derniers échanges sur les bus, informations système, dernier plantage,
 // et écriture de tout cela dans l'archive ZIP téléchargée depuis la console web.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Inventaire des PGN vus sur le bus NMEA 2000 et détection des PGN inconnus.
 //

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 
 // Écran OLED optionnel (DFR0650 / SSD1306 par défaut, SH1106 en option) : voir docs §3.6

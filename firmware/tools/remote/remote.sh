@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RF-DIY.COM
 # Builds et tests sur le serveur de dev Windows (plus de CPU/RAM que le PC portable).
 # Usage (depuis Git Bash, à la racine du dépôt) :
 #   firmware/tools/remote/remote.sh setup   # une fois : venv avec platformio, ziglang (compilateur C++), pyais

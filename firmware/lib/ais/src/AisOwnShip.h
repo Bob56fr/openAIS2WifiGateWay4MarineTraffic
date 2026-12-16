@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Génération des messages AIS de NOTRE bateau, à partir du GPS du bord et de la configuration.
 // But : apparaître chez MarineTraffic (et autres agrégateurs) quand aucune station côtière ne capte

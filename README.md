@@ -21,4 +21,5 @@ alarme de mouillage et alarmes sur contacts secs, avec une application Android p
 
 ## Licence
 
-[AGPL-3.0-or-later](LICENSE). Copyright (C) 2026 RF-DIY.COM.
+[AGPL-3.0-or-later](LICENSE). Copyright (C) 2026 RF-DIY.COM. Composants de tiers et leurs licences :
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 // Banc de test sur PC de la conversion NMEA 2000 AIS -> !AIVDM.
 // Chaque cas fabrique un message N2K avec les fonctions SetN2kPGN… de la bibliothèque NMEA2000,
 // le convertit, et affiche :   CASE <nom>   puis les phrases produites.

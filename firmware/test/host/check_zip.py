@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RF-DIY.COM
 """Vérifie l'archive produite par test_zip (ZipStream) avec le module zipfile de Python."""
 import sys
 import zipfile

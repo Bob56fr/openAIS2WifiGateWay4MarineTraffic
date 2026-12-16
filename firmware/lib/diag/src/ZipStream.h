@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Écriture d'une archive ZIP "au fil de l'eau" : chaque fichier est envoyé dès qu'il est produit,
 // sans connaître sa taille à l'avance ni le garder en mémoire (méthode "stored", sans compression,

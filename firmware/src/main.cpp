@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 // Passerelle NMEA 0183 / NMEA 2000 -> MarineTraffic (UDP) + diffusion locale WiFi / USB
 // Cible : ESP32-S3-DevKitC-1U sur la carte porteuse v1 (docs/carte-porteuse-v1.md)
 

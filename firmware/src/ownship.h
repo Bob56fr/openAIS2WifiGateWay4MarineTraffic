@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Notre bateau chez MarineTraffic et les autres agrégateurs.
 // Au large, aucune station côtière ne capte notre VHF : la passerelle, qui a internet (Starlink…),

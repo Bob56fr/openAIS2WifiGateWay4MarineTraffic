@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #pragma once
 // Journal en RAM pour l'export de diagnostic :
 //   - 32 Ko tournants depuis le démarrage (lignes LOG et messages ESP-IDF) ;

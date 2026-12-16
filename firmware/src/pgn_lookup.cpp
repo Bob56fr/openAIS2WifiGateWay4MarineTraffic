@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RF-DIY.COM
 #include "pgn_db.h"
 
 const char* pgn_name(uint32_t pgn) {
