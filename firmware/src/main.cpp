@@ -4,6 +4,8 @@
 // Carte : Waveshare ESP32-S3-POE-ETH-8DI-8DO ; broches et capacités dans include/pins_waveshare8di8do.h
 
 #include <Arduino.h>
+#include <Wire.h>
+#include "buzzer.h"
 #include "capture.h"
 #include "config.h"
 #include "diag.h"
@@ -15,6 +17,8 @@
 #include "nmea0183_in.h"
 #include "ownship.h"
 #include "pins.h"
+#include "rtc.h"
+#include "sdcard.h"
 #include "simulator.h"
 #include "stats.h"
 #include "ui.h"
@@ -30,7 +34,7 @@ void main_serviceIo() {
 }
 
 void setup() {
-  Serial0.begin(115200);   // logs sur le port USB-UART
+  Serial0.begin(115200);   // journal série sur UART0 (bornes RXD/TXD du Waveshare)
   delay(100);
   logbuf_init();
   LOG("Passerelle AIS v%s, %s", FW_VERSION, BOARD_NAME);
@@ -38,7 +42,14 @@ void setup() {
   config_load();
   diag_init();
   LOG("Cause du demarrage : %s", diag_resetReasonText());
+  if (BOARD_HAS_I2C) {   // bus partagé : écran, RTC, TCA9554 des sorties
+    Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
+    Wire.setTimeOut(20);
+  }
+  rtc_init();
   capture_init();
+  sd_init();
+  buzzer_init();
   ui_init();
   usb_init();
   in0183_init();
@@ -49,8 +60,8 @@ void setup() {
   display_init();
 
   if (!g_cfg.configured) {
-    LOG("Non configurée : se connecter à \"%s\" (mdp %s) puis http://192.168.4.1", g_cfg.apSsid.c_str(),
-        g_cfg.apPass.c_str());
+    LOG("Non configurée : page d'installation (USB), ou point d'accès \"%s\" (mdp %s) puis http://192.168.4.1",
+        g_cfg.apSsid.c_str(), g_cfg.apPass.c_str());
   }
 }
 
@@ -64,6 +75,7 @@ void loop() {
   webui_loop();
   display_loop();
   ui_loop();
+  buzzer_loop();
   stats_tick();
   capture_loop();
   delay(1);   // laisse respirer les tâches WiFi

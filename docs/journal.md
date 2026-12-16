@@ -40,3 +40,27 @@ bouton). Le Waveshare n'est pas encore à essayer (lot 1). SUIVANT : lot 1.
 Points ouverts pour le lot 1 : flash 16 Mo, PSRAM et partitions ; mot de passe du point d'accès difficile à lire
 au premier démarrage sans écran (journal série sur les bornes RXD/TXD) ; bouton de configuration (BOOT, GPIO0 ?).
 SUIVANT : validation par l'utilisateur, puis lot 1.
+
+## 3. Lot 1 : portage sur le Waveshare (2026-12-17) — firmware 0.7.0
+
+- Mémoire : flash 16 Mo (QIO), PSRAM 8 Mo octale (bibliothèques `qio_opi`), table de partitions 2 × 6 Mo + 3,9 Mo
+  LittleFS + core dump.
+- Réseau (`net`) : Ethernet W5500 prioritaire (route par défaut), WiFi client en secours ; point d'accès seulement à
+  l'installation, en secours (aucun réseau depuis 2 min) ou sur appui de 3 s sur BOOT ; pas de nouvelle tentative
+  WiFi pendant qu'un téléphone est sur le point d'accès ; diffusion UDP aussi sur l'Ethernet ; nom
+  `passerelle.local`.
+- Installation par le navigateur (D12) : `tools/installer/index.html` (esptool-js 0.7.1 copié dans le dépôt),
+  protocole de réglage `#AISGW` par l'USB (`provision`), flux NMEA suspendu pendant un échange.
+- Console : mot de passe obligatoire (`auth`, PBKDF2-HMAC-SHA256, sessions par cookie, 5 essais puis 60 s
+  d'attente), premier mot de passe seulement par l'USB ou par le point d'accès, changement dans la configuration,
+  mot de passe du point d'accès masqué, lien vers le code source (AGPL § 13), état Ethernet / point d'accès / SD /
+  RTC, test du buzzer.
+- Carte SD (montage 1 bit, sans formatage automatique), RTC PCF85063 (heure au démarrage, recalée sur le GPS ;
+  dates hors 2024-2040 refusées, car la démo Waveshare compte les années depuis 1970), LED RGB d'état, buzzer,
+  bouton BOOT (court : écran, 3 s : point d'accès, 10 s : retour usine).
+- Tests PC 33/33 et zip OK ; compilation OK (1 525 130 octets sur 6 Mo, 24,3 % de RAM) ; syntaxe du script de
+  la page vérifiée par Node. Les nouveaux modules (réglage USB, connexion) n'ont pas de tests PC.
+
+Non fait dans ce lot : sorties DO (TCA9554) et entrées DI (lot 2) ; leur état à la mise sous tension reste à
+vérifier avant d'y brancher une sirène. Le diagnostic `system.json` n'indique pas encore l'Ethernet ni la SD.
+SUIVANT : essais sur la carte par l'utilisateur, validation, puis lot 2.

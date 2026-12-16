@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 RF-DIY.COM
 #include "webui.h"
+#include <ETH.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <ZipStream.h>
 #include <sys/time.h>
+#include "auth.h"
+#include "buzzer.h"
 #include "capture.h"
 #include "config.h"
 #include "diag.h"
 #include "log.h"
+#include "net.h"
 #include "notify.h"
 #include "ownship.h"
 #include "pgn_db.h"
 #include "pgn_inventory.h"
 #include "pins.h"
+#include "rtc.h"
+#include "sdcard.h"
 #include "stats.h"
+#include "version.h"
+
+static constexpr const char* SOURCE_URL = "https://github.com/Bob56fr/openAIS2WifiGateWay4MarineTraffic";
 
 static WebServer s_web(80);
 static uint32_t s_restartAt = 0;
@@ -58,6 +67,116 @@ static String select(const char* label, const char* name, int value, const int* 
 
 static String ago(uint32_t ms);
 
+// Pied de page : version et code source (AGPL-3.0 § 13 : les utilisateurs de la console y ont droit)
+static String footer(bool logout) {
+  String f = "<hr><p><small>Passerelle v" FW_VERSION " — logiciel libre AGPL-3.0, <a href='";
+  f += SOURCE_URL;
+  f += "'>code source</a>";
+  if (logout) f += " — <form method='post' action='/logout' style='display:inline'><button>Se déconnecter</button></form>";
+  return f + "</small></p>";
+}
+
+static String smallPage(const char* title, const String& body) {
+  return String(F("<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"
+                  "<meta name='viewport' content='width=device-width,initial-scale=1'><title>")) +
+         title +
+         F("</title><style>body{font-family:sans-serif;max-width:480px;margin:auto;padding:8px}"
+           "label{display:block;margin:8px 0}input{width:100%;box-sizing:border-box}button{min-height:40px}"
+           ".erreur{background:#f8d7da;padding:4px}</style></head><body><h1>") +
+         title + "</h1>" + body + footer(false) + "</body></html>";
+}
+
+// --- Connexion à la console ------------------------------------------------------------------
+static bool viaAccessPoint() { return g_stats.apActive && s_web.client().localIP() == WiFi.softAPIP(); }
+
+static void redirect(const char* to) {
+  s_web.sendHeader("Location", to);
+  s_web.send(303);
+}
+
+// true : la requête peut être servie ; sinon la réponse (redirection) est déjà envoyée
+static bool guard() {
+  if (!auth_hasPassword()) {
+    redirect("/setup");
+    return false;
+  }
+  if (auth_sessionValid(s_web.header("Cookie"))) return true;
+  redirect("/login");
+  return false;
+}
+
+static void startSession() {
+  s_web.sendHeader("Set-Cookie", "sid=" + auth_newSession() + "; Path=/; HttpOnly; SameSite=Strict");
+}
+
+static void handleLoginPage(const char* msg = nullptr) {
+  if (!auth_hasPassword()) return redirect("/setup");
+  String b;
+  if (msg) b += String("<p class='erreur'>") + msg + "</p>";
+  b += F("<form method='post' action='/login'><label>Mot de passe de la console"
+         "<input type='password' name='pw' autofocus autocomplete='current-password'></label>"
+         "<button>Se connecter</button></form>"
+         "<p><small>Mot de passe oublié : appui de 10 s sur le bouton BOOT (retour usine), puis nouvelle "
+         "installation par l'USB.</small></p>");
+  s_web.send(200, "text/html; charset=utf-8", smallPage("Passerelle : connexion", b));
+}
+
+static void handleLogin() {
+  uint32_t locked = auth_lockedForMs();
+  if (locked) {
+    String m = "Trop d'essais : réessayer dans " + String(locked / 1000 + 1) + " s.";
+    return handleLoginPage(m.c_str());
+  }
+  if (!auth_check(s_web.arg("pw"))) return handleLoginPage("Mot de passe faux.");
+  startSession();
+  redirect("/");
+}
+
+static void handleLogout() {
+  auth_endSession(s_web.header("Cookie"));
+  s_web.sendHeader("Set-Cookie", "sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
+  redirect("/login");
+}
+
+// Premier mot de passe : seulement s'il n'existe pas, et seulement depuis le point d'accès de la passerelle
+// (protégé par son propre mot de passe), jamais depuis le WiFi du bord.
+static void handleSetup() {
+  if (auth_hasPassword()) return redirect("/");
+  if (!viaAccessPoint()) {
+    s_web.send(403, "text/html; charset=utf-8",
+               smallPage("Passerelle : mot de passe à choisir",
+                         F("<p>Le mot de passe de la console n'est pas encore choisi. Le choisir avec la page "
+                           "d'installation (câble USB), ou en se connectant au point d'accès de la passerelle "
+                           "(appui de 3 s sur le bouton BOOT).</p>")));
+    return;
+  }
+  String err;
+  if (s_web.method() == HTTP_POST) {
+    String a = s_web.arg("pw1"), b = s_web.arg("pw2");
+    if (a.length() < AUTH_MIN_LEN) err = "8 caractères au minimum.";
+    else if (a != b) err = "Les deux saisies sont différentes.";
+    else {
+      auth_setPassword(a);
+      config_save();
+      startSession();
+      return redirect("/");
+    }
+  }
+  String body;
+  if (!err.isEmpty()) body += "<p class='erreur'>" + err + "</p>";
+  body += F("<p>Choisissez le mot de passe de la console (8 caractères au minimum). Il sera demandé à chaque "
+            "connexion.</p><form method='post' action='/setup'>"
+            "<label>Mot de passe<input type='password' name='pw1' autocomplete='new-password'></label>"
+            "<label>Encore une fois<input type='password' name='pw2' autocomplete='new-password'></label>"
+            "<button>Enregistrer</button></form>");
+  s_web.send(200, "text/html; charset=utf-8", smallPage("Passerelle : mot de passe", body));
+}
+
+static String sizeText(uint64_t b) {
+  if (b >= (1ULL << 30)) return String((double)b / (1ULL << 30), 1) + " Go";
+  return String((unsigned long)(b >> 20)) + " Mo";
+}
+
 static void handleRoot() {
   String h;
   h.reserve(16000);
@@ -80,7 +199,16 @@ static void handleRoot() {
                                    WiFi.localIP().toString()
                              : String("non connecté : ") + stats_wifiReasonText(g_stats.staLastReason)) +
        "</td></tr>";
+  if (BOARD_HAS_ETH_W5500)
+    h += "<tr><td>Ethernet</td><td>" +
+         String(g_stats.ethUp ? "connecté, " + ETH.localIP().toString()
+                              : (g_stats.ethLink ? String("câble branché, pas d'adresse") : String("câble débranché"))) +
+         "</td></tr>";
   h += "<tr><td>Internet</td><td>" + String(g_stats.internetOk ? "OK" : "non") + "</td></tr>";
+  h += "<tr><td>Point d'accès</td><td>" +
+       (g_stats.apActive ? "allumé (" + String(g_stats.apReason) + "), " + String(g_stats.apClients) + " client(s)"
+                         : String("éteint")) +
+       "</td></tr>";
   for (int i = 0; i < MAX_DEST; i++) {
     if (!g_cfg.dest[i].enabled) continue;
     h += "<tr><td>" + esc(g_cfg.dest[i].name) + "</td><td>" + String(g_stats.dest[i].sent) + " envoyées, " +
@@ -104,7 +232,20 @@ static void handleRoot() {
        " phrases AIS converties (" + String(g_stats.n2kAisFailed) + " échecs)</td></tr>";
   h += "<tr><td>Clients</td><td>" + String(g_stats.tcpClients) + " TCP, " + String(g_stats.apClients) +
        " sur l'AP, USB " + (g_stats.usbConnected ? "ouvert" : "fermé") + "</td></tr>";
+  if (BOARD_HAS_SD)
+    h += "<tr><td>Carte SD</td><td>" +
+         (sd_mounted() ? String(sd_typeText()) + ", " + sizeText(sd_usedBytes()) + " utilisés sur " +
+                             sizeText(sd_totalBytes())
+                       : String("absente ou illisible")) +
+         "</td></tr>";
+  if (BOARD_HAS_RTC) h += "<tr><td>Horloge (RTC)</td><td>" + String(rtc_present() ? rtc_stateText() : "absente") + "</td></tr>";
   h += "<tr><td>Fonctionnement</td><td>" + String(millis() / 60000) + " min</td></tr></table>";
+  if (BOARD_HAS_BUZZER || BOARD_HAS_SD) {
+    h += "<p>";
+    if (BOARD_HAS_BUZZER) h += F("<form method='post' action='/buzzer' style='display:inline'><button>Tester le buzzer (1 s)</button></form> ");
+    if (BOARD_HAS_SD) h += F("<form method='post' action='/sd/mount' style='display:inline'><button>Relire la carte SD</button></form>");
+    h += "</p>";
+  }
 
   // --- Configuration ------------------------------------------------------------
   appendNotifications(h);
@@ -174,9 +315,14 @@ static void handleRoot() {
   h += input("Port UDP", "udpPort", String(g_cfg.udpPort), "number");
   h += "</fieldset>";
 
-  h += "<fieldset><legend>Point d'accès de la passerelle</legend>";
+  h += "<fieldset><legend>Point d'accès de la passerelle (installation et secours)</legend>";
   h += input("Nom", "apSsid", g_cfg.apSsid);
-  h += input("Mot de passe (8 caractères minimum)", "apPass", g_cfg.apPass);
+  h += input("Mot de passe (8 caractères minimum, vide = inchangé)", "apPass", "", "password");
+  h += "</fieldset>";
+
+  h += "<fieldset><legend>Mot de passe de la console</legend>";
+  h += input("Nouveau mot de passe (vide = inchangé)", "admNew", "", "password");
+  h += input("Nouveau mot de passe, encore une fois", "admNew2", "", "password");
   h += "</fieldset>";
 
   h += "<fieldset><legend>Divers</legend>";
@@ -184,7 +330,8 @@ static void handleRoot() {
   h += checkbox("Simulateur de trames (test, jamais envoyé aux agrégateurs)", "sim", g_cfg.simulator);
   h += "</fieldset>";
 
-  h += F("<button type='submit'>Enregistrer et redémarrer</button></form></body></html>");
+  h += F("<button type='submit'>Enregistrer et redémarrer</button></form>");
+  h += footer(true) + "</body></html>";
   s_web.send(200, "text/html; charset=utf-8", h);
 }
 
@@ -320,6 +467,15 @@ static void handleApiPgns() {
 static bool argOn(const char* name) { return s_web.hasArg(name); }
 
 static void handleSave() {
+  String admNew = s_web.arg("admNew");
+  if (!admNew.isEmpty() && (admNew.length() < AUTH_MIN_LEN || admNew != s_web.arg("admNew2"))) {
+    s_web.send(400, "text/html; charset=utf-8",
+               smallPage("Configuration non enregistrée",
+                         F("<p class='erreur'>Nouveau mot de passe de la console : 8 caractères au minimum, et "
+                           "les deux saisies identiques. Rien n'a été modifié.</p><p><a href='/'>Retour</a></p>")));
+    return;
+  }
+  if (!admNew.isEmpty()) auth_setPassword(admNew);
   for (int i = 0; i < MAX_STA; i++) {
     String k = "s" + String(i);
     g_cfg.sta[i].ssid = s_web.arg(k + "id");
@@ -354,7 +510,7 @@ static void handleSave() {
   g_cfg.udpBroadcast = argOn("udpBc");
   g_cfg.udpPort = s_web.arg("udpPort").toInt() ?: 10110;
   if (!s_web.arg("apSsid").isEmpty()) g_cfg.apSsid = s_web.arg("apSsid");
-  if (s_web.arg("apPass").length() >= 8) g_cfg.apPass = s_web.arg("apPass");
+  if (s_web.arg("apPass").length() >= 8 && s_web.arg("apPass").length() <= 63) g_cfg.apPass = s_web.arg("apPass");
   g_cfg.displaySh1106 = argOn("sh1106");
   g_cfg.simulator = argOn("sim");
   g_cfg.configured = true;
@@ -363,7 +519,8 @@ static void handleSave() {
 
   s_web.send(200, "text/html; charset=utf-8",
              "<meta charset='utf-8'><p>Configuration enregistrée. Redémarrage…</p>"
-             "<p>Reconnectez-vous au point d'accès <b>" + esc(g_cfg.apSsid) + "</b> si besoin.</p>");
+             "<p>La console sera de nouveau à l'adresse <b>http://passerelle.local</b> (ou par le point d'accès <b>" +
+                 esc(g_cfg.apSsid) + "</b> s'il est allumé).</p>");
   s_restartAt = millis() + 1500;
 }
 
@@ -489,7 +646,7 @@ static void handleCapturePage() {
     h += F("<button>Demarrer la capture</button></form>"
            "<p>L'archive peut etre telechargee a tout moment, meme pendant la capture.</p>");
   }
-  h += F("</body></html>");
+  h += footer(true) + "</body></html>";
   s_web.send(200, "text/html; charset=utf-8", h);
 }
 
@@ -542,19 +699,40 @@ static void handleCaptureErase() {
   s_web.send(303);
 }
 
+// Page protégée par le mot de passe de la console
+static void onAuth(const char* uri, HTTPMethod m, void (*fn)()) {
+  s_web.on(uri, m, [fn] {
+    if (guard()) fn();
+  });
+}
+
 void webui_init() {
-  s_web.on("/", HTTP_GET, handleRoot);
-  s_web.on("/save", HTTP_POST, handleSave);
-  s_web.on("/status.json", HTTP_GET, handleStatusJson);
-  s_web.on("/notif/ack", HTTP_POST, handleAck);
-  s_web.on("/api/notifications", HTTP_GET, handleApiNotifications);
-  s_web.on("/api/pgns", HTTP_GET, handleApiPgns);
-  s_web.on("/diag.zip", HTTP_GET, handleDiagZip);
-  s_web.on("/capture", HTTP_GET, handleCapturePage);
-  s_web.on("/capture/start", HTTP_POST, handleCaptureStart);
-  s_web.on("/capture/stop", HTTP_POST, handleCaptureStop);
-  s_web.on("/capture/erase", HTTP_POST, handleCaptureErase);
-  s_web.on("/api/capture", HTTP_GET, [] { s_web.send(200, "application/json", capture_statusJson()); });
+  static const char* headers[] = {"Cookie"};
+  s_web.collectHeaders(headers, 1);
+  s_web.on("/login", HTTP_GET, [] { handleLoginPage(); });
+  s_web.on("/login", HTTP_POST, handleLogin);
+  s_web.on("/logout", HTTP_POST, handleLogout);
+  s_web.on("/setup", HTTP_ANY, handleSetup);
+  onAuth("/", HTTP_GET, handleRoot);
+  onAuth("/save", HTTP_POST, handleSave);
+  onAuth("/status.json", HTTP_GET, handleStatusJson);
+  onAuth("/notif/ack", HTTP_POST, handleAck);
+  onAuth("/api/notifications", HTTP_GET, handleApiNotifications);
+  onAuth("/api/pgns", HTTP_GET, handleApiPgns);
+  onAuth("/diag.zip", HTTP_GET, handleDiagZip);
+  onAuth("/capture", HTTP_GET, handleCapturePage);
+  onAuth("/capture/start", HTTP_POST, handleCaptureStart);
+  onAuth("/capture/stop", HTTP_POST, handleCaptureStop);
+  onAuth("/capture/erase", HTTP_POST, handleCaptureErase);
+  onAuth("/api/capture", HTTP_GET, [] { s_web.send(200, "application/json", capture_statusJson()); });
+  onAuth("/buzzer", HTTP_POST, [] {
+    buzzer_beep(1000);
+    redirect("/");
+  });
+  onAuth("/sd/mount", HTTP_POST, [] {
+    sd_mount();
+    redirect("/");
+  });
   s_web.onNotFound([] {   // tout le reste renvoie vers la page principale
     s_web.sendHeader("Location", "/");
     s_web.send(302);

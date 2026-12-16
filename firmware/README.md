@@ -1,19 +1,19 @@
-# Firmware passerelle marine — v0.6
+# Firmware passerelle marine — v0.7
 
 Carte : **Waveshare ESP32-S3-POE-ETH-8DI-8DO** (ESP32-S3 N16R8 : flash 16 Mo, PSRAM 8 Mo), seule carte du projet
 (décision D10). Environnement PlatformIO `waveshare8di8do`. La DevKitC et la carte porteuse v1 du firmware v0.4 sont
 abandonnées ; elles restent dans l'historique git.
 
 Le fichier `include/pins_waveshare8di8do.h` déclare les broches et les **capacités** de la carte
-(`BOARD_0183_INPUTS`, `BOARD_HAS_0183_OUT`, `BOARD_HAS_LEDS`, `BOARD_HAS_BTN_CONFIG`, `BOARD_HAS_I2C`) ; le code teste
+(`BOARD_0183_INPUTS`, `BOARD_HAS_0183_OUT`, `BOARD_HAS_LEDS`, `BOARD_HAS_RGB_LED`, `BOARD_HAS_BTN_CONFIG`,
+`BOARD_HAS_I2C`, `BOARD_HAS_RTC`, `BOARD_HAS_BUZZER`, `BOARD_HAS_SD`, `BOARD_HAS_ETH_W5500`) ; le code teste
 ces capacités par un simple `if`, sans `#ifdef`, et une broche absente vaut `PIN_NONE`. `include/pins.h` le choisit
 d'après `-DBOARD_WAVESHARE_8DI8DO`. Aucune broche n'est écrite ailleurs.
 
-État actuel (compile, pas encore essayé sur la carte : lot 1) : CAN sur GPIO2/3, une entrée 0183 (RS485 en
-réception, sens GPIO21 piloté par l'UART), pas de sorties 0183, ni LED ni bouton de configuration, I2C interne
-(GPIO42/41) pour l'écran optionnel ; journal série sur les bornes RXD/TXD (UART0), port USB-C = port COM NMEA.
-Ethernet, entrées DI, sorties DO, buzzer, LED RGB et carte SD : lots 1 et 2. Brochage relevé dans la démo Waveshare,
-à confirmer sur le schéma.
+Pris en charge (lot 1, firmware 0.7) : CAN sur GPIO2/3 (écoute seule), une entrée 0183 sur le RS485 (réception,
+sens GPIO21 piloté par l'UART), Ethernet W5500 prioritaire et WiFi client en secours, carte microSD (montage et état),
+horloge RTC PCF85063, LED RGB d'état, buzzer, bouton BOOT, flash 16 Mo et PSRAM 8 Mo. Pas de sorties 0183 (lot 4).
+Entrées DI et sorties DO : lot 2. Brochage relevé dans la démo Waveshare, à confirmer sur le schéma.
 
 ## Compiler et flasher
 
@@ -21,9 +21,11 @@ Prérequis : [PlatformIO](https://platformio.org/) (extension VS Code, ou `pip i
 
 ```sh
 cd firmware
-pio run                      # compiler
+pio run                      # compiler : .pio/build/waveshare8di8do/firmware.factory.bin = image complète
 pio run -t upload            # flasher par le port USB-C (USB Serial/JTAG natif de l'ESP32-S3)
 ```
+
+Pour un skipper, l'installation se fait plutôt avec la **page d'installation** (ci-dessous), sans PlatformIO.
 
 Sauvegarde du firmware d'usine Waveshare (16 Mo, relue le 2026-12-16) : à remettre avec
 `esptool --port COMx write-flash 0 sauvegarde-usine-2026-12-16-16Mo.bin` (fichier gardé hors du dépôt).
@@ -45,17 +47,63 @@ Le Waveshare n'a qu'un port USB-C, natif de l'ESP32-S3 : flashage et port COM NM
 Le journal série sort sur les bornes RXD/TXD (adaptateur USB-série 3,3 V, 115200 bauds) ; il est aussi dans la
 console web et l'archive de diagnostic.
 
-## Premier démarrage
+## Installation et premier démarrage
 
-1. Au premier démarrage, la carte crée un point d'accès `AIS-GW-xxxx` avec un mot de passe aléatoire de 8 caractères.
-   Les deux s'affichent dans le journal série (bornes RXD/TXD) et sur l'écran s'il est branché. Sur le Waveshare
-   sans écran, ce mot de passe n'est donc pas encore facile à lire : à régler au lot 1.
-2. Se connecter à ce point d'accès, puis ouvrir `http://192.168.4.1`.
-3. Renseigner le ou les réseaux WiFi avec internet (partage de connexion du téléphone, Starlink…) et
-   la destination MarineTraffic (IP et port fournis par MarineTraffic après acceptation de la station).
-4. Enregistrer : la carte redémarre et se connecte.
+### Page d'installation (Chrome ou Edge sur un ordinateur)
 
-Retour à la configuration usine : pas encore de bouton sur le Waveshare (question ouverte : bouton BOOT, GPIO0).
+`tools/installer/index.html` flashe la carte par l'USB (esptool-js) puis lui envoie les réglages par le même câble :
+WiFi du bord et mot de passe de la console. Rien ne passe par internet. Au lot 3, la page sera publiée sur GitHub
+Pages avec les firmwares signés ; d'ici là, la servir depuis le PC :
+
+```sh
+cd firmware/tools/installer
+python -m http.server 8000        # puis ouvrir http://localhost:8000 dans Chrome ou Edge
+```
+
+1. **Installer le firmware** : choisir `firmware.factory.bin`, cliquer, choisir le port USB de la carte. Première
+   installation sur une carte neuve (démo Waveshare) : cocher « Effacer toute la mémoire ».
+2. **Régler la passerelle** : se connecter, indiquer le WiFi du bord et le mot de passe de la console (ou en faire
+   proposer un), envoyer. La passerelle redémarre ; la page affiche l'adresse de la console (`http://passerelle.local`
+   et son adresse IP) et le point d'accès de secours.
+
+Protocole de réglage par l'USB : lignes `#AISGW …`, décrites dans `src/provision.h`. Il marche aussi depuis un
+terminal série (115200 bauds). Pendant un échange, le flux NMEA vers l'USB est suspendu 60 s.
+
+### Sans la page d'installation
+
+Tant qu'elle n'est pas réglée, la passerelle allume son point d'accès `AIS-GW-xxxx` (mot de passe aléatoire de
+8 caractères). Le nom et le mot de passe sont rappelés toutes les 10 s sur le port USB (`#AISGW UNCONFIGURED …`),
+dans le journal série et sur l'écran s'il est branché. Se connecter au point d'accès, ouvrir `http://192.168.4.1` :
+la console demande d'abord de choisir son mot de passe, puis le WiFi du bord.
+
+### Réseau
+
+- **Ethernet** (W5500) prioritaire s'il est branché ; **WiFi client** sur l'un des 3 réseaux mémorisés sinon.
+- **Point d'accès** seulement : à l'installation ; en secours, si aucun réseau depuis 2 min (éteint dès que le
+  réseau revient et qu'aucun téléphone n'y est connecté) ; sur un appui de 3 s sur BOOT (15 min sans client).
+- Nom sur le réseau : `passerelle.local` (mDNS ; certains téléphones Android ne le résolvent pas : utiliser l'IP).
+
+### Console web
+
+Mot de passe obligatoire (empreinte PBKDF2-HMAC-SHA256 en NVS, jamais le mot de passe lui-même), session par cookie
+(HttpOnly, SameSite=Strict), 5 essais faux = 60 s d'attente. Le premier mot de passe se choisit par la page
+d'installation, ou dans la console mais seulement depuis le point d'accès de la passerelle. Mot de passe oublié :
+retour usine. Limite : la console est en HTTP ; sur le WiFi du bord (chiffré WPA2), le mot de passe circule en clair
+entre le téléphone et la passerelle.
+
+### LED et bouton
+
+| LED RGB | Signification |
+|---|---|
+| Bleu clignotant | Point d'accès allumé (installation, secours ou bouton) |
+| Orange clignotant | Aucun réseau |
+| Jaune | Réseau sans internet |
+| Vert | Internet |
+| Éclair cyan (1 par seconde au plus) | Trafic sur un bus NMEA |
+
+Bouton **BOOT** : appui court = page suivante de l'écran ; 3 s (bip, LED bleue) = point d'accès ; 10 s (LED rouge,
+bip long) = retour à la configuration usine. Ne pas le tenir appuyé à la mise sous tension (la carte démarrerait
+en mode téléchargement).
 
 ## Tester sans bus NMEA
 
@@ -120,9 +168,8 @@ morceaux envoyés (le serveur web d'arduino-esp32 ne sait répondre qu'à un cli
 L'horloge de la passerelle est réglée sur l'heure UTC du GPS (RMC, PGN 129029) : journal et archives sont
 alors datés en UTC, sinon en temps de fonctionnement.
 
-**Table de partitions** (`partitions.csv`) : 2 × 2 Mo de firmware (place pour l'OTA), 3,9 Mo de LittleFS,
-64 Ko de core dump. Le premier flashage avec cette table conserve la configuration (NVS à la même adresse) ;
-la zone LittleFS est formatée au premier démarrage.
+**Table de partitions** (`partitions.csv`, flash 16 Mo) : 2 × 6 Mo de firmware (mise à jour A/B), 3,9 Mo de
+LittleFS, 64 Ko de core dump. La zone LittleFS est formatée au premier démarrage si elle est illisible.
 
 ## Serveur de dev
 
@@ -154,9 +201,11 @@ Le flashage reste à faire depuis le PC relié à la carte en USB.
 | `test/host/` | Tests sur PC de la conversion, vérifiés par le décodeur indépendant pyais |
 | `tools/remote/` | Builds et tests sur le serveur de dev |
 | `src/hub.*` | Routage central : diffusion locale, dédoublonnage et envoi aux agrégateurs |
-| `src/net.*` | WiFi AP+STA, serveur TCP, diffusion UDP, envoi UDP vers MarineTraffic |
+| `src/net.*` | Ethernet W5500 et WiFi client, point d'accès d'installation et de secours, mDNS, serveur TCP, diffusion UDP, envoi UDP vers MarineTraffic |
 | `src/usb_out.*` | Port COM USB natif |
-| `src/webui.*` | Page de configuration et d'état, `/status.json` |
+| `src/provision.*` | Réglage par l'USB (protocole `#AISGW`, page d'installation) |
+| `src/auth.*` | Mot de passe et sessions de la console |
+| `src/webui.*` | Console : connexion, page de configuration et d'état, `/status.json` |
 | `src/display.*` | Écran OLED optionnel, détection automatique |
 | `src/notify.*` | Notifications (RAM, regroupées par sujet) |
 | `src/pgn_inventory.*` | Inventaire des PGN et détection des PGN inconnus |
@@ -165,7 +214,9 @@ Le flashage reste à faire depuis le PC relié à la carte en USB.
 | `src/diag.*` | Archive de diagnostic, informations système, dernier plantage, historique récent des bus |
 | `src/capture.*` | Capture du trafic (profils, filtres, compteurs, seuils d'arrêt) dans LittleFS |
 | `lib/diag/` | `ZipStream` : archive ZIP au fil de l'eau (C++ portable, testée sur PC) |
-| `src/ui.*` | LED et bouton |
+| `src/ui.*` | LED RGB et bouton BOOT |
+| `src/buzzer.*`, `src/rtc.*`, `src/sdcard.*` | Buzzer, horloge PCF85063, carte microSD |
+| `tools/installer/` | Page d'installation (Chrome / Edge) et copie d'esptool-js |
 | `src/simulator.*` | Trames de test |
 
 ## Ce qui fonctionne dans ce squelette

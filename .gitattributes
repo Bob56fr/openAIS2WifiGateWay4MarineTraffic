@@ -4,3 +4,5 @@
 *.jpg binary
 *.pdf binary
 *.zip binary
+# Copie exacte d'un fichier de tiers (empreinte sha256 notée dans VERSION.md)
+firmware/tools/installer/esptool-js/bundle.js -text

@@ -58,9 +58,8 @@ static void attachIfPresent() {
   LOG("Écran détecté en 0x%02X (%s)", addr, g_cfg.displaySh1106 ? "SH1106" : "SSD1306");
 }
 
-void display_init() {
-  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
-  Wire.setTimeOut(20);
+void display_init() {   // Wire est initialisé par main (bus partagé avec la RTC et le TCA9554)
+  if (!BOARD_HAS_I2C) return;
   attachIfPresent();
   s_lastProbe = millis();
   if (!g_cfg.configured) s_page = P_AP;
@@ -180,6 +179,7 @@ static void draw() {
 }
 
 void display_loop() {
+  if (!BOARD_HAS_I2C) return;
   uint32_t now = millis();
 
   // Détection / perte de l'écran

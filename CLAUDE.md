@@ -62,7 +62,7 @@ Markdown ni images.
 
 Module relu par esptool le 2026-12-16 : ESP32-S3 rev 0.2, N16R8 (flash 16 Mo, PSRAM 8 Mo octale : GPIO35-37 prises),
 un seul USB-C = USB Serial/JTAG natif. Une seule entrée 0183 (RS485, semi-duplex) ; second port 0183 = module RS422
-isolé sur RXD/TXD (lot 4). Pas d'écran ni de bouton de configuration ; LED RGB seulement.
+isolé sur RXD/TXD (lot 4). Pas d'écran ; bouton BOOT (GPIO0) lu après le démarrage : 3 s = point d'accès, 10 s = retour usine ; LED RGB d'état.
 
 ## Règles de sécurité et de confidentialité (priorité absolue)
 
@@ -96,9 +96,9 @@ ou VS Code et jamais depuis Git Bash, plateforme pioarduino à figer si une mise
 
 ## État actuel
 
-Firmware v0.6 : lot 0 livré, Waveshare seule carte (D10), journaux et boîte noire ajoutés au cahier (D11, lot 2b).
-Le firmware compile pour le Waveshare mais n'y a pas encore tourné. SUIVANT : validation du lot 0 par l'utilisateur,
-puis lot 1 (portage sur le Waveshare).
+Firmware v0.7 : lot 1 livré (portage sur le Waveshare : Ethernet, SD, RTC, LED RGB, buzzer, bouton BOOT, 16 Mo /
+PSRAM, installation par le navigateur et réglage par l'USB (D12), mot de passe de la console). Compile ; essais sur
+la carte à faire par l'utilisateur. SUIVANT : validation du lot 1, puis lot 2 (entrées, sorties, alarmes).
 
 ## Projets liés
 

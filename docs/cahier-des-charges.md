@@ -1,6 +1,6 @@
 # Cahier des charges : passerelle marine ESP32-S3
 
-Version 1.1 du 2026-12-16 (v1 complétée par D10 : le Waveshare seule carte, et D11 : journaux et boîte noire), issue du document de travail « Passerelle marine ESP32-S3 : architecture et câblage » (https://claude.ai/artifact/FKZbSs7TenN2PoaT1xkde5). Toute déviation est proposée, justifiée, puis notée dans `docs/decisions.md`.
+Version 1.2 du 2026-12-17 (v1 complétée par D10 : le Waveshare seule carte, D11 : journaux et boîte noire, D12 : installation par le navigateur), issue du document de travail « Passerelle marine ESP32-S3 : architecture et câblage » (https://claude.ai/artifact/FKZbSs7TenN2PoaT1xkde5). Toute déviation est proposée, justifiée, puis notée dans `docs/decisions.md`.
 
 ## Point de départ : les projets existants
 
@@ -89,6 +89,8 @@ Les fonctions temps réel (bus, alarmes) tournent sur le cœur 1. Tout ce qui to
 ## Console web de paramétrage
 
 La console est une petite application web servie par l’ESP32 lui-même, sans dépendance à internet. Elle s’ouvre à l’adresse `http://passerelle.local` (mDNS) ou à l’adresse IP fixe de la carte.
+
+**Installation (D12).** Une page web d'installation, ouverte dans Chrome ou Edge sur un ordinateur, flashe la carte par le câble USB (Web Serial, esptool-js), puis lui envoie par le même câble le WiFi du bord et le mot de passe de la console. Elle affiche ensuite l'adresse de la console et le point d'accès de secours. Il n'y a ni point d'accès ouvert ni mot de passe d'usine : avoir le câble en main suffit pour régler le module. Ensuite, le module est client du WiFi du bord ; son point d'accès ne s'allume qu'à l'installation, en secours (aucun réseau depuis 2 min) ou sur un appui de 3 s sur le bouton BOOT. Un appui de 10 s remet la configuration d'usine.
 
 **Pages proposées**
 

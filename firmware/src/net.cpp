@@ -2,16 +2,23 @@
 // Copyright (C) 2026 RF-DIY.COM
 #include "net.h"
 #include <ESPmDNS.h>
+#include <ETH.h>
+#include <SPI.h>
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include "config.h"
 #include "log.h"
 #include "notify.h"
+#include "pins.h"
+#include "provision.h"
 #include "stats.h"
 
 static constexpr int MAX_TCP_CLIENTS = 4;
 static constexpr uint32_t STA_ATTEMPT_MS = 15000;       // durée d'une tentative par réseau
 static constexpr uint32_t RESOLVE_PERIOD_MS = 600000;   // nouvelle résolution DNS des agrégateurs
+static constexpr uint32_t FALLBACK_AFTER_MS = 120000;   // sans réseau depuis 2 min : point d'accès de secours
+static constexpr uint32_t BUTTON_AP_MS = 15 * 60000;    // point d'accès du bouton : 15 min sans client
+static constexpr const char* HOSTNAME = "passerelle";    // http://passerelle.local
 
 static WiFiServer s_tcp;
 static WiFiClient s_clients[MAX_TCP_CLIENTS];
@@ -24,6 +31,14 @@ static bool s_wasConnected = false;
 static uint32_t s_lastResolve = 0;
 static volatile bool s_authFailPending = false;
 static volatile char s_authFailSsid[33];
+
+enum class ApReason : uint8_t { None, Unconfigured, Fallback, Button };
+static ApReason s_ap = ApReason::None;
+static uint32_t s_apLastClient = 0;
+static uint32_t s_offlineSince = 0;
+static bool s_ethStarted = false;
+static bool s_ethWasUp = false;
+static bool s_wasOnline = false;
 
 // --- Utilitaires -------------------------------------------------------------
 static IPAddress broadcastOf(IPAddress ip, IPAddress mask) {
@@ -95,16 +110,98 @@ static void tryNextSta() {
   }
 }
 
+// --- Point d'accès ---------------------------------------------------------------
+static const char* apReasonText(ApReason r) {
+  switch (r) {
+    case ApReason::Unconfigured: return "installation";
+    case ApReason::Fallback: return "secours";
+    case ApReason::Button: return "bouton";
+    default: return "";
+  }
+}
+
+static void apStart(ApReason r) {
+  if (s_ap == ApReason::None) {
+    WiFi.softAP(g_cfg.apSsid.c_str(), g_cfg.apPass.c_str());
+    LOG("Point d'accès \"%s\" allumé (%s) sur %s", g_cfg.apSsid.c_str(), apReasonText(r),
+        WiFi.softAPIP().toString().c_str());
+  }
+  s_ap = r;
+  s_apLastClient = millis();
+}
+
+static void apStop() {
+  if (s_ap == ApReason::None) return;
+  WiFi.softAPdisconnect(true);
+  LOG("Point d'accès éteint");
+  s_ap = ApReason::None;
+}
+
+void net_startApButton() { apStart(ApReason::Button); }
+
+static void apLoop(bool online) {
+  uint32_t now = millis();
+  if (g_stats.apClients > 0) s_apLastClient = now;
+  if (!g_cfg.configured) {   // installation : point d'accès permanent
+    if (s_ap == ApReason::None) apStart(ApReason::Unconfigured);
+  } else {
+    if (online) s_offlineSince = 0;
+    else if (!s_offlineSince) s_offlineSince = now | 1;
+    switch (s_ap) {
+      case ApReason::None:
+        if (s_offlineSince && now - s_offlineSince > FALLBACK_AFTER_MS) apStart(ApReason::Fallback);
+        break;
+      case ApReason::Fallback:
+        if (online && g_stats.apClients == 0) apStop();
+        break;
+      case ApReason::Button:
+        if (g_stats.apClients == 0 && now - s_apLastClient > BUTTON_AP_MS) apStop();
+        break;
+      case ApReason::Unconfigured:
+        apStop();
+        break;
+    }
+  }
+  g_stats.apActive = s_ap != ApReason::None;
+  g_stats.apReason = apReasonText(s_ap);
+}
+
+// --- Ethernet --------------------------------------------------------------------
+static void ethInit() {
+  if (!BOARD_HAS_ETH_W5500) return;
+  SPI.begin(PIN_ETH_SCK, PIN_ETH_MISO, PIN_ETH_MOSI);
+  s_ethStarted = ETH.begin(ETH_PHY_W5500, 1, PIN_ETH_CS, PIN_ETH_INT, PIN_ETH_RST, SPI);
+  if (s_ethStarted) ETH.setHostname(HOSTNAME);
+  else LOG("Ethernet : W5500 introuvable");
+}
+
+static void ethLoop(bool staConnected) {
+  g_stats.ethLink = s_ethStarted && ETH.linkUp();
+  bool up = g_stats.ethLink && ETH.hasIP();
+  g_stats.ethUp = up;
+  if (up && !s_ethWasUp) {
+    ETH.setDefault();   // Ethernet prioritaire pour sortir sur internet
+    LOG("Ethernet connecté, IP %s", ETH.localIP().toString().c_str());
+    prov_printNet();
+  } else if (!up && s_ethWasUp) {
+    LOG("Ethernet perdu");
+    if (staConnected) WiFi.STA.setDefault();
+  }
+  s_ethWasUp = up;
+}
+
+bool net_online() { return g_stats.staConnected || g_stats.ethUp; }
+
 void net_init() {
   WiFi.persistent(false);   // la configuration est gérée par config.cpp
   WiFi.onEvent(onWifiEvent);
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.setHostname("ais-gateway");
-  WiFi.softAP(g_cfg.apSsid.c_str(), g_cfg.apPass.c_str());
+  WiFi.setHostname(HOSTNAME);
+  WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(false);   // c'est net_loop qui choisit le réseau
-  LOG("AP \"%s\" actif sur %s", g_cfg.apSsid.c_str(), WiFi.softAPIP().toString().c_str());
+  if (!g_cfg.configured) apStart(ApReason::Unconfigured);
+  ethInit();
 
-  if (MDNS.begin("ais-gateway")) {
+  if (MDNS.begin(HOSTNAME)) {
     MDNS.addService("http", "tcp", 80);
     MDNS.addService("nmea-0183", "tcp", g_cfg.tcpPort);
   }
@@ -123,21 +220,21 @@ static void wifiLoop() {
   }
   bool connected = WiFi.status() == WL_CONNECTED;
   g_stats.staConnected = connected;
-  g_stats.apClients = WiFi.softAPgetStationNum();
+  g_stats.apClients = s_ap != ApReason::None ? WiFi.softAPgetStationNum() : 0;
 
   if (connected) {
     g_stats.rssi = WiFi.RSSI();
     g_stats.staSsid = WiFi.SSID();
     if (!s_wasConnected) {
       LOG("WiFi connecté à \"%s\", IP %s", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
-      resolveDestinations();
-    } else if (millis() - s_lastResolve > RESOLVE_PERIOD_MS) {
-      resolveDestinations();
+      if (g_stats.ethUp) ETH.setDefault();   // l'Ethernet reste prioritaire
+      prov_printNet();
     }
   } else {
-    g_stats.internetOk = false;
     if (s_wasConnected) LOG("WiFi perdu (%s)", stats_wifiReasonText(g_stats.staLastReason));
-    if (anyStaConfigured() && millis() - s_staAttemptAt > STA_ATTEMPT_MS) tryNextSta();
+    // Un téléphone connecté au point d'accès : pas de nouvelle tentative, elle ferait changer le canal
+    bool apInUse = s_ap != ApReason::None && g_stats.apClients > 0;
+    if (anyStaConfigured() && !apInUse && millis() - s_staAttemptAt > STA_ATTEMPT_MS) tryNextSta();
   }
   s_wasConnected = connected;
 }
@@ -170,6 +267,12 @@ static void tcpLoop() {
 
 void net_loop() {
   wifiLoop();
+  ethLoop(g_stats.staConnected);
+  bool online = net_online();
+  if (online && (!s_wasOnline || millis() - s_lastResolve > RESOLVE_PERIOD_MS)) resolveDestinations();
+  if (!online) g_stats.internetOk = false;
+  s_wasOnline = online;
+  apLoop(online);
   tcpLoop();
 }
 
@@ -192,10 +295,11 @@ void net_sendLocal(const char* line) {
   if (!g_cfg.udpBroadcast) return;
   if (g_stats.apClients > 0) udpSend(broadcastOf(WiFi.softAPIP(), WiFi.softAPSubnetMask()), g_cfg.udpPort, line, n);
   if (g_stats.staConnected) udpSend(broadcastOf(WiFi.localIP(), WiFi.subnetMask()), g_cfg.udpPort, line, n);
+  if (g_stats.ethUp) udpSend(ETH.broadcastIP(), g_cfg.udpPort, line, n);
 }
 
 void net_sendAggregators(const char* line) {
-  if (!g_stats.staConnected) return;   // pas d'internet : rien à faire (pas de mise en mémoire)
+  if (!net_online()) return;   // pas d'internet : rien à faire (pas de mise en mémoire)
   size_t n = strlen(line);
   for (int i = 0; i < MAX_DEST; i++) {
     if (!g_cfg.dest[i].enabled || !g_stats.dest[i].resolved) continue;

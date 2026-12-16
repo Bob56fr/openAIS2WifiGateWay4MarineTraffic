@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 RF-DIY.COM -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Installer la passerelle marine</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: auto; padding: 12px; line-height: 1.4; }
+  fieldset { margin: 14px 0; border: 1px solid #bbb; border-radius: 6px; }
+  label { display: block; margin: 8px 0; }
+  input[type=text], input[type=password] { width: 100%; box-sizing: border-box; padding: 6px; }
+  .cb input { width: auto; }
+  button { min-height: 40px; padding: 0 14px; margin: 6px 0; }
+  progress { width: 100%; }
+  #journal { background: #f4f6f8; padding: 8px; font-size: .8em; max-height: 220px; overflow: auto;
+             white-space: pre-wrap; }
+  .erreur { background: #f8d7da; padding: 6px; }
+  .ok { background: #d4edda; padding: 6px; }
+  .note { color: #555; font-size: .9em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Installer la passerelle marine</h1>
+<p class="note">Carte Waveshare ESP32-S3-POE-ETH-8DI-8DO, reliée à cet ordinateur par son port USB-C.
+Il faut Chrome ou Edge sur un ordinateur (Firefox et Safari ne savent pas parler au port USB).
+Rien n'est envoyé sur internet : la page ne parle qu'à la carte.</p>
+
+<p id="noSerial" class="erreur" hidden>Ce navigateur ne gère pas les ports série (Web Serial) :
+ouvrir cette page dans Chrome ou Edge sur un ordinateur.</p>
+
+<fieldset id="etape1">
+  <legend>1. Installer le firmware</legend>
+  <label>Fichier du firmware complet (<code>firmware.factory.bin</code>)
+    <input type="file" id="fichier" accept=".bin"></label>
+  <label class="cb"><input type="checkbox" id="toutEffacer"> Effacer toute la mémoire avant (première
+    installation sur une carte neuve, ou pour repartir de zéro : les réglages sont perdus ; environ 1 min de plus)</label>
+  <button id="installer">Installer le firmware</button>
+  <progress id="progression" value="0" max="100" hidden></progress>
+  <p class="note">Déjà installé ? Passer directement à l'étape 2.</p>
+</fieldset>
+
+<fieldset id="etape2">
+  <legend>2. Régler la passerelle</legend>
+  <button id="connecter">Se connecter à la passerelle</button>
+  <div id="reglages" hidden>
+    <p id="infoCarte"></p>
+    <label>Nom du WiFi du bord (routeur Starlink, 4G…)<input type="text" id="ssid" autocomplete="off"></label>
+    <label>Mot de passe du WiFi du bord<input type="password" id="wifiPass" autocomplete="off"></label>
+    <label class="cb"><input type="checkbox" id="voirWifi"> Afficher</label>
+    <label>Mot de passe de la console de la passerelle (8 caractères au minimum)
+      <input type="text" id="admin" autocomplete="off"></label>
+    <p class="note" id="adminNote">À noter : il sera demandé à chaque connexion à la console.</p>
+    <button id="generer" type="button">Proposer un mot de passe</button>
+    <button id="envoyer">Envoyer les réglages</button>
+  </div>
+</fieldset>
+
+<div id="resultat" hidden></div>
+
+<details>
+  <summary>Journal</summary>
+  <div id="journal"></div>
+</details>
+
+<script type="module">
+import { ESPLoader, Transport } from "./esptool-js/bundle.js";
+
+const ESPRESSIF_VID = 0x303a;
+const $ = (id) => document.getElementById(id);
+const enc = new TextEncoder();
+
+function journal(t) {
+  const j = $("journal");
+  j.textContent += t + "\n";
+  j.scrollTop = j.scrollHeight;
+}
+
+function message(html, cls) {
+  const r = $("resultat");
+  r.hidden = false;
+  r.className = cls;
+  r.textContent = "";
+  for (const line of html) {
+    const p = document.createElement("p");
+    p.textContent = line;
+    r.appendChild(p);
+  }
+}
+
+if (!("serial" in navigator)) {
+  $("noSerial").hidden = false;
+  $("installer").disabled = $("connecter").disabled = true;
+}
+
+async function choosePort() {
+  const known = (await navigator.serial.getPorts()).filter(
+    (p) => p.getInfo().usbVendorId === ESPRESSIF_VID);
+  if (known.length === 1) return known[0];
+  return navigator.serial.requestPort({ filters: [{ usbVendorId: ESPRESSIF_VID }] });
+}
+
+// --- Étape 1 : flashage par esptool-js ------------------------------------------------------
+$("installer").onclick = async () => {
+  const f = $("fichier").files[0];
+  if (!f) return message(["Choisir d'abord le fichier firmware.factory.bin."], "erreur");
+  const data = new Uint8Array(await f.arrayBuffer());
+  if (data[0] !== 0xe9) return message(["Ce fichier n'est pas une image complète ESP32 (firmware.factory.bin)."], "erreur");
+  let transport;
+  try {
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: ESPRESSIF_VID }] });
+    transport = new Transport(port, false);
+    const terminal = { clean() {}, writeLine: journal, write: journal };
+    const loader = new ESPLoader({ transport, baudrate: 921600, terminal });
+    $("installer").disabled = true;
+    const chip = await loader.main();
+    journal("Puce : " + chip);
+    if (!/ESP32-S3/i.test(chip)) throw new Error("ce n'est pas un ESP32-S3 (" + chip + ")");
+    const bar = $("progression");
+    bar.hidden = false;
+    await loader.writeFlash({
+      fileArray: [{ data, address: 0 }],
+      flashMode: "keep", flashFreq: "keep", flashSize: "keep",
+      eraseAll: $("toutEffacer").checked, compress: true,
+      reportProgress: (_i, written, total) => { bar.value = Math.round(100 * written / total); },
+    });
+    await loader.after("hard_reset");
+    message(["Firmware installé. La carte redémarre : passer à l'étape 2."], "ok");
+  } catch (e) {
+    message(["Installation impossible : " + e.message], "erreur");
+    journal(String(e));
+  } finally {
+    if (transport) await transport.disconnect().catch(() => {});
+    $("installer").disabled = false;
+  }
+};
+
+// --- Étape 2 : réglages par le protocole #AISGW (voir firmware/src/provision.h) ---------------------
+class Link {
+  constructor(port) { this.port = port; this.lines = []; this.waiters = []; this.buf = ""; }
+  async open() {
+    await this.port.open({ baudRate: 115200 });
+    this.reader = this.port.readable.getReader();
+    this.writer = this.port.writable.getWriter();
+    this.pump();
+  }
+  async pump() {
+    const dec = new TextDecoder();
+    try {
+      for (;;) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        this.buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = this.buf.indexOf("\n")) >= 0) {
+          const line = this.buf.slice(0, i).replace(/\r$/, "");
+          this.buf = this.buf.slice(i + 1);
+          if (!line.startsWith("#AISGW ")) continue;   // phrases NMEA : ignorées
+          journal("<- " + line);
+          const w = this.waiters.findIndex((x) => x.test(line));
+          if (w >= 0) this.waiters.splice(w, 1)[0].resolve(line);
+          else this.lines.push(line);
+        }
+      }
+    } catch (e) { journal("Liaison coupée : " + e.message); }
+  }
+  async send(cmd) {
+    journal("-> " + cmd.replace(/(pass)=\S+/, "$1=***"));
+    await this.writer.write(enc.encode(cmd + "\r\n"));
+  }
+  wait(re, ms) {
+    const i = this.lines.findIndex((l) => re.test(l));
+    if (i >= 0) return Promise.resolve(this.lines.splice(i, 1)[0]);
+    return new Promise((resolve, reject) => {
+      const w = { test: (l) => re.test(l), resolve };
+      this.waiters.push(w);
+      setTimeout(() => {
+        const k = this.waiters.indexOf(w);
+        if (k >= 0) { this.waiters.splice(k, 1); reject(new Error("pas de réponse de la carte")); }
+      }, ms);
+    });
+  }
+  async ask(cmd, re, ms = 3000) { await this.send(cmd); return this.wait(re, ms); }
+  async close() {
+    try { await this.reader.cancel(); } catch {}
+    try { this.reader.releaseLock(); this.writer.releaseLock(); } catch {}
+    try { await this.port.close(); } catch {}
+  }
+}
+
+function fields(line) {   // "#AISGW INFO a=1 b=x%20y" -> {a:"1", b:"x y"}
+  const out = {};
+  for (const tok of line.split(" ").slice(2)) {
+    const k = tok.indexOf("=");
+    if (k > 0) out[tok.slice(0, k)] = decodeURIComponent(tok.slice(k + 1));
+  }
+  return out;
+}
+
+let link = null, info = null;
+
+async function hello(l) {
+  // l'ouverture du port peut faire redémarrer la carte : on insiste pendant 10 s
+  for (let i = 0; i < 10; i++) {
+    try { return fields(await l.ask("#AISGW HELLO", /^#AISGW INFO /, 1000)); } catch {}
+  }
+  throw new Error("la passerelle ne répond pas (firmware installé ? câble de données ?)");
+}
+
+$("connecter").onclick = async () => {
+  try {
+    if (link) await link.close();
+    link = new Link(await choosePort());
+    await link.open();
+    info = await hello(link);
+    $("infoCarte").textContent = "Passerelle v" + info.fw + ", point d'accès « " + info.ap + " », " +
+      (info.configured === "1" ? "déjà réglée (les champs vides ne changent rien)." : "pas encore réglée.");
+    $("adminNote").textContent = info.admin === "1"
+      ? "Un mot de passe existe déjà : laisser vide pour le garder."
+      : "À noter : il sera demandé à chaque connexion à la console.";
+    $("reglages").hidden = false;
+  } catch (e) {
+    message(["Connexion impossible : " + e.message], "erreur");
+  }
+};
+
+$("voirWifi").onchange = () => { $("wifiPass").type = $("voirWifi").checked ? "text" : "password"; };
+
+$("generer").onclick = () => {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";   // sans 0/O ni 1/l/I : il sera recopié
+  const r = crypto.getRandomValues(new Uint32Array(12));
+  $("admin").value = Array.from(r, (x) => alphabet[x % alphabet.length]).join("");
+};
+
+$("envoyer").onclick = async () => {
+  const ssid = $("ssid").value, pass = $("wifiPass").value, admin = $("admin").value;
+  if (info.configured !== "1" && !ssid) return message(["Indiquer le nom du WiFi du bord."], "erreur");
+  if (pass && (pass.length < 8 || pass.length > 63)) return message(["Mot de passe WiFi : 8 à 63 caractères (vide si réseau ouvert)."], "erreur");
+  if (info.admin !== "1" && admin.length < 8) return message(["Mot de passe de la console : 8 caractères au minimum."], "erreur");
+  if (admin && admin.length < 8) return message(["Mot de passe de la console : 8 caractères au minimum."], "erreur");
+  $("envoyer").disabled = true;
+  try {
+    const set = async (k, v) => {
+      const r = await link.ask("#AISGW SET " + k + "=" + encodeURIComponent(v), /^#AISGW (OK|ERR) /);
+      if (r.startsWith("#AISGW ERR")) throw new Error(r.slice(11));
+    };
+    if (ssid) { await set("sta1_ssid", ssid); await set("sta1_pass", pass); }
+    if (admin) await set("admin_pass", admin);
+    const r = await link.ask("#AISGW APPLY", /^#AISGW (OK|ERR) /);
+    if (r.startsWith("#AISGW ERR")) throw new Error(r.slice(11));
+    message(["Réglages enregistrés, la passerelle redémarre et se connecte au WiFi…"], "ok");
+    await link.close();
+    link = null;
+    await waitNetwork(admin);
+  } catch (e) {
+    message(["Réglages refusés : " + e.message], "erreur");
+  } finally {
+    $("envoyer").disabled = false;
+  }
+};
+
+// Après le redémarrage : on se reconnecte et on attend l'adresse IP (60 s au plus)
+async function waitNetwork(admin) {
+  const end = Date.now() + 60000;
+  let l = null, ap = null;
+  while (Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 3000));
+    try {
+      if (!l) { l = new Link(await choosePort()); await l.open(); }
+      await l.send("#AISGW GET");
+      ap = fields(await l.wait(/^#AISGW AP /, 2000));
+      const net = fields(await l.wait(/^#AISGW NET /, 2000));
+      if (net.ip !== "-" || net.eth !== "-") {
+        const ip = net.ip !== "-" ? net.ip : net.eth;
+        message([
+          "La passerelle est connectée" + (net.wifi !== "-" ? " au WiFi « " + net.wifi + " »" : " par l'Ethernet") + ".",
+          "Console : " + net.url + "  (ou http://" + ip + " si l'adresse en .local ne s'ouvre pas)",
+          admin ? "Mot de passe de la console : " + admin + "  (à noter)" : "Mot de passe de la console : inchangé.",
+          "Point d'accès de secours : « " + ap.ssid + " », mot de passe " + ap.pass +
+            " (allumé si aucun réseau depuis 2 min, ou par un appui de 3 s sur le bouton BOOT).",
+        ], "ok");
+        await l.close();
+        return;
+      }
+    } catch (e) {
+      if (l) { await l.close(); l = null; }
+    }
+  }
+  if (l) await l.close();
+  message([
+    "La passerelle ne s'est pas connectée au WiFi en 60 s : vérifier le nom et le mot de passe du WiFi,",
+    "puis recommencer l'étape 2. Sans réseau, elle allume son point d'accès de secours au bout de 2 min" +
+      (ap ? " (« " + ap.ssid + " », mot de passe " + ap.pass + ")." : "."),
+  ], "erreur");
+}
+</script>
+</body>
+</html>

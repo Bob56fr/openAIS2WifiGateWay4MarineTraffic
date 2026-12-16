@@ -49,6 +49,11 @@ struct Stats {
   int8_t rssi = 0;
   uint8_t staLastReason = 0;   // code wifi_err_reason_t de la dernière déconnexion
   bool internetOk = false;
+
+  bool ethLink = false;        // câble Ethernet branché
+  bool ethUp = false;          // Ethernet avec une adresse IP
+  bool apActive = false;       // point d'accès de la passerelle allumé
+  const char* apReason = "";   // installation, secours, bouton
 };
 
 extern Stats g_stats;

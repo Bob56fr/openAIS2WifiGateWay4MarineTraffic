@@ -2,14 +2,18 @@
 // Copyright (C) 2026 RF-DIY.COM
 #include "ui.h"
 #include <Arduino.h>
+#include "buzzer.h"
 #include "config.h"
 #include "display.h"
 #include "log.h"
+#include "net.h"
 #include "pins.h"
 #include "stats.h"
 
 static constexpr uint32_t ACTIVITY_FLASH_MS = 60;
-static constexpr uint32_t LONG_PRESS_MS = 10000;
+static constexpr uint32_t AP_PRESS_MS = 3000;      // appui de 3 s : point d'accès de secours
+static constexpr uint32_t RESET_PRESS_MS = 10000;  // appui de 10 s : configuration usine
+static constexpr uint32_t DEBOUNCE_MS = 30;
 
 void ui_init() {
   if (BOARD_HAS_LEDS)
@@ -17,9 +21,15 @@ void ui_init() {
       pinMode(p, OUTPUT);
       digitalWrite(p, LOW);
     }
+  if (BOARD_HAS_RGB_LED) rgbLedWriteOrdered(PIN_LED_RGB, LED_COLOR_ORDER_RGB, 0, 0, 0);
   if (BOARD_HAS_BTN_CONFIG) pinMode(PIN_BTN_CONFIG, INPUT_PULLUP);
 }
 
+static uint32_t lastBusRx() {
+  return max(max(g_stats.in1.lastRx, g_stats.in2.lastRx), g_stats.n2k.lastRx);
+}
+
+// LED séparées (carte qui en a)
 static void leds() {
   if (!BOARD_HAS_LEDS) return;
   uint32_t now = millis();
@@ -31,31 +41,75 @@ static void leds() {
   digitalWrite(PIN_LED_INTERNET, g_stats.internetOk ? HIGH : LOW);
 }
 
-static void button() {
-  if (!BOARD_HAS_BTN_CONFIG) return;
-  static bool down = false;
+// LED RGB : couleur = état du réseau, éclair cyan (au plus 1 par seconde) = trafic sur les bus
+//   bleu clignotant : point d'accès allumé (installation, secours, bouton)
+//   orange clignotant : aucun réseau ; jaune : réseau sans internet ; vert : internet
+static void rgbLed(uint32_t pressedMs) {
+  if (!BOARD_HAS_RGB_LED) return;
+  static uint32_t s_rgb = 0xFFFFFFFF, s_flashUntil = 0, s_lastFlash = 0;
+  uint32_t now = millis();
+  bool blink = (now / 500) % 2;
+  uint32_t c;
+  if (pressedMs >= RESET_PRESS_MS) c = 0x400000;            // rouge : retour usine
+  else if (pressedMs >= AP_PRESS_MS) c = 0x000040;          // bleu fixe : relâcher pour le point d'accès
+  else if (g_stats.apActive) c = blink ? 0x000040 : 0;
+  else if (!net_online()) c = blink ? 0x301000 : 0;
+  else if (!g_stats.internetOk) c = 0x302000;
+  else c = 0x003000;
+  uint32_t bus = lastBusRx();
+  if (bus && now - bus < ACTIVITY_FLASH_MS && now - s_lastFlash > 1000) {
+    s_lastFlash = now;
+    s_flashUntil = now + 50;
+  }
+  if ((int32_t)(s_flashUntil - now) > 0 && !pressedMs) c = 0x003030;
+  if (c == s_rgb) return;   // l'écriture prend du temps : seulement sur changement
+  s_rgb = c;
+  rgbLedWriteOrdered(PIN_LED_RGB, LED_COLOR_ORDER_RGB, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+}
+
+// Bouton : appui court = page suivante de l'écran ; 3 s = point d'accès de secours ; 10 s = configuration usine.
+// Retourne la durée de l'appui en cours (0 si relâché).
+static uint32_t button() {
+  if (!BOARD_HAS_BTN_CONFIG) return 0;
+  static bool down = false, apBeep = false, longDone = false;
   static uint32_t downAt = 0;
-  static bool longDone = false;
   bool pressed = digitalRead(PIN_BTN_CONFIG) == LOW;
   uint32_t now = millis();
 
   if (pressed && !down) {
     down = true;
     downAt = now;
-    longDone = false;
-  } else if (pressed && down && !longDone && now - downAt > LONG_PRESS_MS) {
-    longDone = true;
-    LOG("Appui long : retour configuration usine");
-    config_factoryReset();
-    delay(200);
-    ESP.restart();
+    apBeep = longDone = false;
+  } else if (pressed && down) {
+    uint32_t held = now - downAt;
+    if (!apBeep && held >= AP_PRESS_MS) {
+      apBeep = true;
+      buzzer_beep(80);
+    }
+    if (!longDone && held >= RESET_PRESS_MS) {
+      longDone = true;
+      LOG("Appui long : retour configuration usine");
+      buzzer_beep(600);
+      config_factoryReset();
+      delay(700);
+      ESP.restart();
+    }
+    return held;
   } else if (!pressed && down) {
     down = false;
-    if (!longDone && now - downAt > 30) display_onButton();   // 30 ms : anti-rebond
+    uint32_t held = now - downAt;
+    if (held >= AP_PRESS_MS) {
+      LOG("Bouton : point d'accès demandé");
+      net_startApButton();
+    } else if (held > DEBOUNCE_MS) {
+      display_onButton();
+    }
   }
+  return 0;
 }
 
 void ui_loop() {
+  uint32_t pressedMs = button();
   leds();
-  button();
+  rgbLed(pressedMs);
 }

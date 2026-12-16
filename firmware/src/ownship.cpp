@@ -9,6 +9,7 @@
 #include "log.h"
 #include "net.h"
 #include "notify.h"
+#include "rtc.h"
 
 static constexpr uint32_t TRANSPONDER_TIMEOUT_MS = 120000;   // mode auto : transpondeur considéré muet
 static constexpr uint32_t NOFIX_NOTIFY_MS = 120000;          // délai avant d'alerter "pas de GPS"
@@ -91,6 +92,7 @@ static void syncClock() {
   tv.tv_sec = (time_t)gps;
   tv.tv_usec = 0;
   settimeofday(&tv, nullptr);
+  rtc_set(tv.tv_sec);   // la RTC garde l'heure pour le prochain démarrage sans GPS
   if (first) LOG("Horloge reglee sur l'heure UTC du GPS");
 }
 

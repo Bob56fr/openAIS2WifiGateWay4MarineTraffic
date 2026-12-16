@@ -29,8 +29,12 @@ struct AisDest {
 struct Config {
   bool configured = false;     // false = premier démarrage
 
-  String apSsid;               // point d'accès de la passerelle
+  String apSsid;               // point d'accès de la passerelle (installation et secours)
   String apPass;               // généré au premier démarrage, 8 caractères
+
+  // Mot de passe de la console : seulement son empreinte PBKDF2-HMAC-SHA256 (voir auth.h)
+  String admSalt;              // sel aléatoire, hexadécimal
+  String admHash;              // empreinte, hexadécimal ; vide = mot de passe pas encore choisi
 
   WifiCred sta[MAX_STA];
   AisDest dest[MAX_DEST];

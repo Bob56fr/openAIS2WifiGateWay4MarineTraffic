@@ -29,6 +29,8 @@ void config_load() {
   g_cfg.configured = prefs.getBool("configured", false);
   g_cfg.apSsid = prefs.getString("apSsid", "");
   g_cfg.apPass = prefs.getString("apPass", "");
+  g_cfg.admSalt = prefs.getString("admSalt", "");
+  g_cfg.admHash = prefs.getString("admHash", "");
   for (int i = 0; i < MAX_STA; i++) {
     g_cfg.sta[i].ssid = prefs.getString(("s" + String(i) + "id").c_str(), "");
     g_cfg.sta[i].pass = prefs.getString(("s" + String(i) + "pw").c_str(), "");
@@ -75,6 +77,8 @@ void config_save() {
   prefs.putBool("configured", g_cfg.configured);
   prefs.putString("apSsid", g_cfg.apSsid);
   prefs.putString("apPass", g_cfg.apPass);
+  prefs.putString("admSalt", g_cfg.admSalt);
+  prefs.putString("admHash", g_cfg.admHash);
   for (int i = 0; i < MAX_STA; i++) {
     prefs.putString(("s" + String(i) + "id").c_str(), g_cfg.sta[i].ssid);
     prefs.putString(("s" + String(i) + "pw").c_str(), g_cfg.sta[i].pass);
@@ -138,6 +142,8 @@ String config_toml(bool hideOwn) {
     t += "  { ssid = " + tq(g_cfg.sta[i].ssid) + ", password = \"***\" },\n";
   }
   t += "]\naccess_point = { ssid = " + tq(g_cfg.apSsid) + ", password = \"***\" }\n";
+  t += String("\n[console]\nadmin_password = ") + (g_cfg.admHash.isEmpty() ? "\"\"   # pas encore choisi" : "\"***\"") +
+       "\n";
   for (int i = 0; i < MAX_DEST; i++) {
     const AisDest& d = g_cfg.dest[i];
     if (d.host.isEmpty() && !d.enabled) continue;
