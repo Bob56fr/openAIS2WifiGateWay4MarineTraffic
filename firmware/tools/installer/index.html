@@ -209,12 +209,16 @@ async function hello(l) {
   throw new Error("la passerelle ne répond pas (firmware installé ? câble de données ?)");
 }
 
+async function connect() {
+  if (link) await link.close();
+  link = new Link(await choosePort());
+  await link.open();
+  info = await hello(link);
+}
+
 $("connecter").onclick = async () => {
   try {
-    if (link) await link.close();
-    link = new Link(await choosePort());
-    await link.open();
-    info = await hello(link);
+    await connect();
     $("infoCarte").textContent = "Passerelle v" + info.fw + ", point d'accès « " + info.ap + " », " +
       (info.configured === "1" ? "déjà réglée (les champs vides ne changent rien)." : "pas encore réglée.");
     $("adminNote").textContent = info.admin === "1"
@@ -237,6 +241,11 @@ $("generer").onclick = () => {
 
 $("envoyer").onclick = async () => {
   const ssid = $("ssid").value, pass = $("wifiPass").value, admin = $("admin").value;
+  // après un premier envoi, le port a été refermé pendant le redémarrage de la carte : on le rouvre (et on relit
+  // son état, réglée ou non, pour les vérifications ci-dessous)
+  if (!link) {
+    try { await connect(); } catch (e) { return message(["Connexion impossible : " + e.message], "erreur"); }
+  }
   if (info.configured !== "1" && !ssid) return message(["Indiquer le nom du WiFi du bord."], "erreur");
   if (pass && (pass.length < 8 || pass.length > 63)) return message(["Mot de passe WiFi : 8 à 63 caractères (vide si réseau ouvert)."], "erreur");
   if (info.admin !== "1" && admin.length < 8) return message(["Mot de passe de la console : 8 caractères au minimum."], "erreur");
