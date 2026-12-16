@@ -85,7 +85,8 @@ void prov_printNet() {
   String wifi = g_stats.staConnected ? pctEncode(g_stats.staSsid) : String("-");
   String ip = g_stats.staConnected ? WiFi.localIP().toString() : String("-");
   String eth = g_stats.ethUp ? ETH.localIP().toString() : String("-");
-  reply("NET wifi=" + wifi + " ip=" + ip + " eth=" + eth + " url=http://passerelle.local");
+  String why = g_stats.staLastReason ? pctEncode(stats_wifiReasonText(g_stats.staLastReason)) : String("-");
+  reply("NET wifi=" + wifi + " ip=" + ip + " eth=" + eth + " last_wifi_error=" + why + " url=http://passerelle.local");
 }
 
 static String validate() {

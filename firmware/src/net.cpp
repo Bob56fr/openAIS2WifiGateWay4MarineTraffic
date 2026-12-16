@@ -85,6 +85,7 @@ static void resolveDestinations() {
 static void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
   if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
     uint8_t r = info.wifi_sta_disconnected.reason;
+    if (r == 8) return;   // ASSOC_LEAVE : c'est nous qui abandonnons la tentative (tryNextSta), on garde la vraie cause
     g_stats.staLastReason = r;
     if (r == 2 || r == 15 || r == 202 || r == 204) {   // échec d'authentification
       char ssid[33];
@@ -104,6 +105,9 @@ static void tryNextSta() {
     auto& c = g_cfg.sta[s_staIdx];
     if (c.ssid.isEmpty()) continue;
     LOG("WiFi : tentative sur \"%s\"", c.ssid.c_str());
+    // arduino-esp32 4.0.0 : begin() échoue (ESP_ERR_WIFI_STATE) si la tentative précédente est encore en cours,
+    // et la carte ne se reconnectait plus jamais (constaté le 2026-12-17) : on l'interrompt d'abord
+    WiFi.disconnectAsync();
     WiFi.begin(c.ssid.c_str(), c.pass.c_str());
     s_staAttemptAt = millis();
     return;

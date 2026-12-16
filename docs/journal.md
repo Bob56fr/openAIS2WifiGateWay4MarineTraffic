@@ -85,3 +85,17 @@ réponse 1,1 s après le flashage malgré les `HELLO` envoyés pendant le démar
 
 Page d'installation : le port est refermé après un échec de connexion (il restait tenu par Chrome).
 Tests PC 33/33, compilation OK. Image : `passerelle-0.7.1.factory.bin`, à côté de la sauvegarde d'usine.
+
+## 5. Lot 1, correction : plus de reconnexion WiFi après une coupure (2026-12-17) — firmware 0.7.2
+
+Après l'installation par la page, la carte a obtenu son adresse (192.168.20.6 sur la Livebox), puis a décroché et
+ne s'est plus reconnectée : `ESP_ERR_WIFI_STATE` (« sta is connecting, cannot set config ») toutes les 15 s.
+Cause : dans arduino-esp32 4.0.0, `WiFi.begin()` échoue si la tentative précédente est encore en cours, et
+`net.cpp` relançait `begin()` sans l'interrompre. Correction : `WiFi.disconnectAsync()` avant chaque tentative
+(la déconnexion volontaire, raison 8, n'écrase plus la vraie cause). La ligne `NET` du protocole USB donne aussi
+`last_wifi_error`. Vérifié sur la carte : connectée et stable pendant 70 s après le flashage (réglages conservés).
+
+La cause de la première coupure reste inconnue (à surveiller avec `last_wifi_error` et le journal de la console).
+Accès depuis le PC de travail impossible avec son VPN WireGuard actif : son blocage du trafic hors tunnel coupe
+aussi le réseau local (même la Livebox ne répond pas) ; rien à voir avec la carte.
+Tests PC 33/33, compilation OK.
