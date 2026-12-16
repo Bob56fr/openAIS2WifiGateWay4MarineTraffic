@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 RF-DIY.COM
 // Passerelle NMEA 0183 / NMEA 2000 -> MarineTraffic (UDP) + diffusion locale WiFi / USB
-// Cible : ESP32-S3-DevKitC-1U sur la carte porteuse v1 (docs/carte-porteuse-v1.md)
+// Cartes : ESP32-S3-DevKitC-1U sur la carte porteuse v1 (docs/carte-porteuse-v1.md) et Waveshare
+// ESP32-S3-POE-ETH-8DI-8DO ; broches et capacités dans include/pins_*.h
 
 #include <Arduino.h>
 #include "capture.h"
@@ -14,6 +15,7 @@
 #include "net.h"
 #include "nmea0183_in.h"
 #include "ownship.h"
+#include "pins.h"
 #include "simulator.h"
 #include "stats.h"
 #include "ui.h"
@@ -32,7 +34,7 @@ void setup() {
   Serial0.begin(115200);   // logs sur le port USB-UART
   delay(100);
   logbuf_init();
-  LOG("Passerelle AIS v%s", FW_VERSION);
+  LOG("Passerelle AIS v%s, %s", FW_VERSION, BOARD_NAME);
 
   config_load();
   diag_init();

@@ -103,7 +103,9 @@ ou VS Code et jamais depuis Git Bash, plateforme pioarduino à figer si une mise
 
 ## État actuel
 
-Firmware v0.4 (carte porteuse v1). Cahier des charges v1 du 2026-12-16. SUIVANT : lot 0.
+Firmware v0.5 : lot 0 livré (dépôt public, SPDX, environnement `waveshare8di8do` qui compile, non essayé).
+Cahier des charges v1 du 2026-12-16. SUIVANT : validation du lot 0 par l'utilisateur, puis lot 1 (portage sur le
+Waveshare).
 
 ## Projets liés
 

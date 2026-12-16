@@ -1,6 +1,21 @@
-# Firmware passerelle AIS — v0.4
+# Firmware passerelle AIS — v0.5
 
-Cible : **ESP32-S3-DevKitC-1U** (seule, ou sur la carte porteuse v1, voir [../docs/carte-porteuse-v1.md](../docs/carte-porteuse-v1.md)).
+Deux cartes, un environnement PlatformIO chacune :
+
+| Environnement | Carte | Broches |
+|---|---|---|
+| `devkitc1u` (par défaut) | **ESP32-S3-DevKitC-1U**, seule ou sur la carte porteuse v1 ([../docs/carte-porteuse-v1.md](../docs/carte-porteuse-v1.md)) | `include/pins_devkitc1u.h` |
+| `waveshare8di8do` | **Waveshare ESP32-S3-POE-ETH-8DI-8DO** : compile, pas encore essayée (lot 1) | `include/pins_waveshare8di8do.h` |
+
+Chaque fichier de broches déclare aussi les **capacités** de sa carte (`BOARD_0183_INPUTS`, `BOARD_HAS_0183_OUT`,
+`BOARD_HAS_LEDS`, `BOARD_HAS_BTN_CONFIG`, `BOARD_HAS_I2C`) ; le code teste ces capacités par un simple `if`, sans
+`#ifdef`, et une broche absente vaut `PIN_NONE`. `include/pins.h` choisit le fichier d'après `-DBOARD_DEVKITC1U` ou
+`-DBOARD_WAVESHARE_8DI8DO`. Aucune broche n'est écrite ailleurs.
+
+Waveshare, état du lot 0 : CAN sur GPIO2/3, une seule entrée 0183 (RS485 en réception, sens GPIO21 piloté par
+l'UART), pas de sorties 0183, ni LED ni bouton de configuration, I2C interne (GPIO42/41) pour l'écran optionnel ;
+journal série sur les bornes RXD/TXD (UART0), port USB = port COM NMEA. Ethernet, entrées DI, sorties DO, buzzer,
+LED RGB et carte SD : lots 1 et 2. Brochage relevé dans la démo Waveshare, à confirmer sur le schéma.
 
 ## Compiler et flasher
 
@@ -8,8 +23,10 @@ Prérequis : [PlatformIO](https://platformio.org/) (extension VS Code, ou `pip i
 
 ```sh
 cd firmware
-pio run                      # compiler
-pio run -t upload            # flasher (câble sur le port USB "UART" de la DevKitC)
+pio run                      # compiler pour la DevKitC (environnement par défaut)
+pio run -e waveshare8di8do   # compiler pour le Waveshare
+pio run -t upload            # flasher la DevKitC (câble sur le port USB "UART")
+pio run -e waveshare8di8do -t upload   # flasher le Waveshare (port USB-C)
 pio device monitor           # logs (port "UART", 115200 bauds)
 ```
 
@@ -42,7 +59,8 @@ La DevKitC a deux ports USB-C :
    la destination MarineTraffic (IP et port fournis par MarineTraffic après acceptation de la station).
 4. Enregistrer : la carte redémarre et se connecte.
 
-Retour à la configuration usine : appui de 10 s sur le bouton SW1 (GPIO13).
+Retour à la configuration usine : appui de 10 s sur le bouton SW1 (GPIO13) de la carte porteuse. Le Waveshare n'a
+pas encore de bouton de configuration.
 
 ## Tester sans bus NMEA
 
@@ -119,7 +137,7 @@ Les builds et tests peuvent tourner sur un PC plus puissant, en SSH (`AISGW_HOST
 ```sh
 firmware/tools/remote/remote.sh setup   # une fois : venv platformio + ziglang (compilateur C++) + pyais
 firmware/tools/remote/remote.sh test    # tests PC de la conversion AIS
-firmware/tools/remote/remote.sh build   # compilation du firmware (~10 s une fois les paquets en cache)
+firmware/tools/remote/remote.sh build   # compilation des deux cartes (~15 s chacune, paquets en cache)
 ```
 
 Le flashage reste à faire depuis le PC relié à la carte en USB.
@@ -128,7 +146,8 @@ Le flashage reste à faire depuis le PC relié à la carte en USB.
 
 | Fichier | Rôle |
 |---|---|
-| `include/pins.h` | Affectation des broches (identique à la doc matériel) |
+| `include/pins.h` | Choix de la carte (drapeau de compilation), `PIN_NONE`, contrôles |
+| `include/pins_<carte>.h` | Broches et capacités de chaque carte (DevKitC : identique à la doc matériel) |
 | `src/main.cpp` | Initialisation et boucle principale |
 | `src/config.*` | Configuration en mémoire flash (NVS) |
 | `src/stats.*` | Compteurs et états affichés par la page web et l'écran |

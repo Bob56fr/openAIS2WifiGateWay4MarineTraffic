@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 RF-DIY.COM
 #pragma once
-// Affectation des broches : voir docs/carte-porteuse-v1.md §2
+// Broches et capacités de la carte, choisies par un drapeau de compilation (platformio.ini).
+// Aucune broche en dur ailleurs : une fonction absente d'une carte est désactivée par sa capacité BOARD_*
+// (testée par un simple if, pas par #ifdef) et sa broche vaut PIN_NONE.
 
-// NMEA 2000 (TWAI)
-#define PIN_CAN_TX        5
-#define PIN_CAN_RX        4
+#define PIN_NONE (-1)
 
-// NMEA 0183
-#define PIN_0183_IN1_RX   18   // UART1, AIS 38400
-#define PIN_0183_OUT2_TX  17   // UART1, option 38400
-#define PIN_0183_IN2_RX   16   // UART2, instruments 4800
-#define PIN_0183_OUT1_TX  15   // UART2, 4800
+#if defined(BOARD_DEVKITC1U)
+#include "pins_devkitc1u.h"
+#elif defined(BOARD_WAVESHARE_8DI8DO)
+#include "pins_waveshare8di8do.h"
+#else
+#error "Carte non choisie : compiler avec -DBOARD_DEVKITC1U ou -DBOARD_WAVESHARE_8DI8DO"
+#endif
 
-// IHM
-#define PIN_LED_WIFI      9
-#define PIN_LED_0183      10
-#define PIN_LED_N2K       11
-#define PIN_LED_INTERNET  12
-#define PIN_BTN_CONFIG    13
-
-// Écran optionnel / extension I2C
-#define PIN_I2C_SDA       47
-#define PIN_I2C_SCL       21
+static_assert(BOARD_0183_INPUTS >= 1 && BOARD_0183_INPUTS <= 2, "1 ou 2 entrées NMEA 0183");
+static_assert(!BOARD_HAS_0183_OUT || BOARD_0183_INPUTS == 2, "sorties 0183 = TX des UART des deux entrées");

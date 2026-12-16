@@ -13,6 +13,7 @@
 #include "ownship.h"
 #include "pgn_db.h"
 #include "pgn_inventory.h"
+#include "pins.h"
 #include "stats.h"
 
 static WebServer s_web(80);
@@ -95,8 +96,9 @@ static void handleRoot() {
   h += "</td></tr>";
   h += "<tr><td>0183 IN #1</td><td>" + String(g_stats.in1.rate, 1) + " /s, " + String(g_stats.in1.errors) +
        " erreurs</td></tr>";
-  h += "<tr><td>0183 IN #2</td><td>" + String(g_stats.in2.rate, 1) + " /s, " + String(g_stats.in2.errors) +
-       " erreurs</td></tr>";
+  if (BOARD_0183_INPUTS >= 2)
+    h += "<tr><td>0183 IN #2</td><td>" + String(g_stats.in2.rate, 1) + " /s, " + String(g_stats.in2.errors) +
+         " erreurs</td></tr>";
   h += "<tr><td>NMEA 2000</td><td>" + String(g_stats.n2kState) + ", " + String(g_stats.n2k.rate, 0) +
        " trames/s, " + String(g_stats.n2kDevices) + " équipements, " + String(g_stats.n2kAis) +
        " phrases AIS converties (" + String(g_stats.n2kAisFailed) + " échecs)</td></tr>";
@@ -160,8 +162,10 @@ static void handleRoot() {
   h += "<fieldset><legend>Entrées NMEA 0183</legend>";
   h += input("IN #1 : vitesse (bauds)", "in1Baud", String(g_cfg.in1Baud), "number");
   h += checkbox("IN #1 : inverser le signal", "in1Inv", g_cfg.in1Invert);
-  h += input("IN #2 : vitesse (bauds)", "in2Baud", String(g_cfg.in2Baud), "number");
-  h += checkbox("IN #2 : inverser le signal", "in2Inv", g_cfg.in2Invert);
+  if (BOARD_0183_INPUTS >= 2) {
+    h += input("IN #2 : vitesse (bauds)", "in2Baud", String(g_cfg.in2Baud), "number");
+    h += checkbox("IN #2 : inverser le signal", "in2Inv", g_cfg.in2Invert);
+  }
   h += "</fieldset>";
 
   h += "<fieldset><legend>Diffusion locale</legend>";
@@ -341,9 +345,11 @@ static void handleSave() {
   g_cfg.osAntBow = (uint16_t)constrain(s_web.arg("osAntB").toInt(), 0, 511);
   g_cfg.osAntPort = (uint16_t)constrain(s_web.arg("osAntP").toInt(), 0, 63);
   g_cfg.in1Baud = s_web.arg("in1Baud").toInt() ?: 38400;
-  g_cfg.in2Baud = s_web.arg("in2Baud").toInt() ?: 4800;
   g_cfg.in1Invert = argOn("in1Inv");
-  g_cfg.in2Invert = argOn("in2Inv");
+  if (BOARD_0183_INPUTS >= 2) {   // champs absents de la page sinon : garder les valeurs enregistrées
+    g_cfg.in2Baud = s_web.arg("in2Baud").toInt() ?: 4800;
+    g_cfg.in2Invert = argOn("in2Inv");
+  }
   g_cfg.tcpPort = s_web.arg("tcpPort").toInt() ?: 10110;
   g_cfg.udpBroadcast = argOn("udpBc");
   g_cfg.udpPort = s_web.arg("udpPort").toInt() ?: 10110;
@@ -471,7 +477,7 @@ static void handleCapturePage() {
     h += select("Profil", "prof", (int)c.profile, vals, txt, 5);
     h += input("PGN du profil personnalise (separes par des espaces)", "pgns", "");
     h += checkbox("Entree 0183 IN #1", "in1", c.in1);
-    h += checkbox("Entree 0183 IN #2", "in2", c.in2);
+    if (BOARD_0183_INPUTS >= 2) h += checkbox("Entree 0183 IN #2", "in2", c.in2);
     h += checkbox("Garder les lignes 0183 en erreur", "bad", c.badLines);
     h += checkbox("Contexte : un message de chaque autre type toutes les 60 s", "ctx", c.context);
     h += F("<h3>Arret au premier seuil atteint</h3>");

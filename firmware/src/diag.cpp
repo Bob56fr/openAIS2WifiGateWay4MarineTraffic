@@ -15,6 +15,7 @@
 #include "capture.h"
 #include "config.h"
 #include "logbuf.h"
+#include "pins.h"
 #include "version.h"
 
 // Fonctions de la console web réutilisées dans l'archive
@@ -149,11 +150,11 @@ String diag_systemJson() {
   j.reserve(2500);
   struct timeval tv;
   gettimeofday(&tv, nullptr);
-  char buf[400];
+  char buf[480];
   snprintf(buf, sizeof(buf),
-           "{\n\"firmware\":\"%s\",\"build\":\"%s %s\",\"arduino\":\"%d.%d.%d\",\"idf\":\"%s\",\n"
+           "{\n\"firmware\":\"%s\",\"board\":\"%s\",\"build\":\"%s %s\",\"arduino\":\"%d.%d.%d\",\"idf\":\"%s\",\n"
            "\"chip\":\"%s rev %d, %d coeurs, %lu MHz\",\"flash\":%lu,\"psram\":%lu,\"psram_free\":%lu,\n",
-           FW_VERSION, __DATE__, __TIME__, ESP_ARDUINO_VERSION_MAJOR, ESP_ARDUINO_VERSION_MINOR,
+           FW_VERSION, BOARD_NAME, __DATE__, __TIME__, ESP_ARDUINO_VERSION_MAJOR, ESP_ARDUINO_VERSION_MINOR,
            ESP_ARDUINO_VERSION_PATCH, esp_get_idf_version(), ESP.getChipModel(), ESP.getChipRevision(),
            ESP.getChipCores(), (unsigned long)ESP.getCpuFreqMHz(), (unsigned long)ESP.getFlashChipSize(),
            (unsigned long)ESP.getPsramSize(), (unsigned long)ESP.getFreePsram());
@@ -274,7 +275,7 @@ void diag_writeZip(ZipStream& z, bool hideOwn, void (*service)()) {
 
   writeCrash(z, service);
 
-  for (int in = 0; in < 2; in++) {
+  for (int in = 0; in < BOARD_0183_INPUTS; in++) {
     LineRing* r = s_in[in];
     if (!r) continue;
     z.begin(in == 0 ? "nmea0183-in1.txt" : "nmea0183-in2.txt");

@@ -157,8 +157,10 @@ static void draw() {
     case P_0183:
       line(1, "IN1 %.1f/s err %lu", g_stats.in1.rate, (unsigned long)g_stats.in1.errors);
       line(2, "%.21s", g_stats.in1.last);
-      line(3, "IN2 %.1f/s err %lu", g_stats.in2.rate, (unsigned long)g_stats.in2.errors);
-      line(4, "%.21s", g_stats.in2.last);
+      if (BOARD_0183_INPUTS >= 2) {
+        line(3, "IN2 %.1f/s err %lu", g_stats.in2.rate, (unsigned long)g_stats.in2.errors);
+        line(4, "%.21s", g_stats.in2.last);
+      }
       if (g_cfg.simulator) line(5, "SIMULATEUR ACTIF");
       break;
     case P_N2K:

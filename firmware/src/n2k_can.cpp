@@ -17,6 +17,7 @@
 #include "ownship.h"
 #include "pgn_inventory.h"
 #include "pins.h"
+#include "version.h"
 #include "stats.h"
 
 // =====================================================================================
@@ -202,7 +203,7 @@ void n2k_init() {
   uint32_t serial = (uint32_t)(mac >> 24) & 0x1FFFFF;   // identité unique sur 21 bits
   char serialStr[12];
   snprintf(serialStr, sizeof(serialStr), "%lu", (unsigned long)serial);
-  s_n2k->SetProductInformation(serialStr, 100, "Passerelle AIS WiFi", "0.2.0", "carte v1");
+  s_n2k->SetProductInformation(serialStr, 100, "Passerelle AIS WiFi", FW_VERSION, BOARD_HW_VERSION);
   // Fonction 135 = passerelle NMEA 0183, classe 25 = équipement inter/intra-réseau, fabricant 2046 = non attribué
   s_n2k->SetDeviceInformation(serial, 135, 25, 2046);
   s_n2k->SetMode(tNMEA2000::N2km_ListenOnly);
