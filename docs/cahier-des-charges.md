@@ -1,15 +1,15 @@
 # Cahier des charges : passerelle marine ESP32-S3
 
-Version 1 du 2026-12-16, issue du document de travail « Passerelle marine ESP32-S3 : architecture et câblage » (https://claude.ai/artifact/FKZbSs7TenN2PoaT1xkde5). Toute déviation est proposée, justifiée, puis notée dans `docs/decisions.md`.
+Version 1.1 du 2026-12-16 (v1 complétée par D10 : le Waveshare seule carte, et D11 : journaux et boîte noire), issue du document de travail « Passerelle marine ESP32-S3 : architecture et câblage » (https://claude.ai/artifact/FKZbSs7TenN2PoaT1xkde5). Toute déviation est proposée, justifiée, puis notée dans `docs/decisions.md`.
 
 ## Point de départ : les projets existants
 
-Le projet ne part pas de zéro. Le firmware **openAIS2WifiGateWay4MarineTraffic v0.4** (`C:\dev\openAIS2WifiGateWay4MarineTraffic`) tourne déjà sur un ESP32-S3 et couvre une bonne partie de la passerelle. Le module Waveshare devient une **seconde plateforme matérielle** de ce firmware, à côté de la carte porteuse v1, et non un nouveau projet.
+Le projet ne part pas de zéro. Le firmware **openAIS2WifiGateWay4MarineTraffic v0.4** (`C:\dev\openAIS2WifiGateWay4MarineTraffic`) tourne déjà sur un ESP32-S3 et couvre une bonne partie de la passerelle. Le module industriel Waveshare ESP32-S3-POE-ETH-8DI-8DO devient la **seule plateforme matérielle** de ce firmware (D10) : on ne fabrique pas de carte, et la carte porteuse v1 est abandonnée.
 
 | Existant | Ce qui est déjà fait | Ce qu’on en reprend |
 | --- | --- | --- |
-| openAIS2WifiGateWay4MarineTraffic, firmware v0.4 (ESP32-S3-DevKitC-1U, PlatformIO, pioarduino) | Écoute NMEA 2000 (bibliothèque de Timo Lappalainen), 2 entrées 0183, AIS N2K vers `!AIVDM` testé avec pyais (33 cas), notre bateau chez MarineTraffic (4 modes), 3 destinations UDP avec dédoublonnage, console web, `boat.toml`, notifications locales, archive de diagnostic, capture du trafic, partitions OTA 2 × 2 Mo | Tout le code, avec un nouvel environnement PlatformIO pour la carte Waveshare et son propre `pins.h` |
-| Carte porteuse v1 du même projet | Entrées 0183 optocouplées, sorties THVD1450, CAN isolé ADM3053, alimentation 9-36 V isolée, aucun lien galvanique avec le bateau | Les règles d’isolation et de protection servent de référence pour juger le Waveshare |
+| openAIS2WifiGateWay4MarineTraffic, firmware v0.4 (ESP32-S3-DevKitC-1U, PlatformIO, pioarduino) | Écoute NMEA 2000 (bibliothèque de Timo Lappalainen), 2 entrées 0183, AIS N2K vers `!AIVDM` testé avec pyais (33 cas), notre bateau chez MarineTraffic (4 modes), 3 destinations UDP avec dédoublonnage, console web, `boat.toml`, notifications locales, archive de diagnostic, capture du trafic, partitions OTA 2 × 2 Mo | Tout le code, porté sur la carte Waveshare (environnement PlatformIO `waveshare8di8do`, broches et capacités dans `pins_waveshare8di8do.h`) |
+| Carte porteuse v1 du même projet, abandonnée (D10), dans l’historique git | Entrées 0183 optocouplées, sorties THVD1450, CAN isolé ADM3053, alimentation 9-36 V isolée, aucun lien galvanique avec le bateau | Ses règles d’isolation et de protection servent de référence pour juger le Waveshare |
 | VPS OVH `server-23.rf-diy.com` (dépôt privé `openRemoteTRX-vps`) | Debian 13, paquets Debian seulement, Caddy, durcissement (SSH par clé, nftables, fail2ban), `deployer.sh`, un nom DNS par service, journaux aux adresses IP masquées, alertes ntfy, sauvegardes | La passerelle bateau y devient un service de plus, avec son propre nom |
 | Relais `relay.rf-diy.com` (dépôt privé `openRemoteTRX-relay`) | « Boîte aux lettres » PHP 8.4 + SQLite qui authentifie des appareils par clé Ed25519, appairage par code d’invitation, aucune adresse IP en base | Le même modèle pour relier le module et l’application |
 | Mise à jour signée d’openRemoteTRX (`trxstation/update/`) | Paquets signés Ed25519, vérifiés par le code déjà installé avant toute installation | La même signature pour le firmware |
@@ -27,7 +27,7 @@ Le module ESP32-S3-POE-ETH-8DI-8DO peut porter les quatre fonctions du projet. I
 - **Console web :** oui. Les pages (HTML, CSS, JS compressés) sont stockées dans la flash (LittleFS) et servies par l’ESP32, avec un rafraîchissement en direct par WebSocket. On y accède depuis le téléphone sur le WiFi du bord, ou par l’Ethernet.
 - **Mises à jour depuis GitHub :** oui. GitHub Actions compile le firmware à chaque version publiée, le signe et le dépose dans les Releases. L’ESP32 vérifie s’il existe une nouvelle version, la télécharge, contrôle la signature puis redémarre dessus. Si la nouvelle version ne démarre pas correctement, il revient tout seul à l’ancienne.
 
-Les ressources suffisent largement. L’ESP32-S3 a deux cœurs à 240 MHz. Le module embarque 16 Mo de flash et 8 Mo de PSRAM (référence N16R8 à vérifier sur ta carte), soit deux partitions firmware de 6 Mo et environ 3 Mo pour la console web et les journaux.
+Les ressources suffisent largement. L’ESP32-S3 a deux cœurs à 240 MHz. Le module embarque 16 Mo de flash et 8 Mo de PSRAM (N16R8, relu sur la carte le 2026-12-16), soit deux partitions firmware de 6 Mo et environ 3 Mo pour la console web et les journaux.
 
 ## Architecture matérielle et câblage
 
@@ -80,7 +80,7 @@ Le firmware est découpé en modules indépendants qui communiquent par un modè
 | `web` | Console de paramétrage, API REST, WebSocket temps réel | Cœur 0 | ESPAsyncWebServer, ArduinoJson |
 | `ota` | Vérification et installation des versions GitHub | Cœur 0, à la demande | esp\_https\_ota, mbedTLS |
 | `config` | Paramètres en JSON dans LittleFS, valeurs par défaut, sauvegarde | Partagé | LittleFS, ArduinoJson |
-| `log` | Journal d’événements sur carte SD, horodaté par la RTC et le GPS | Cœur 0 | SD\_MMC, PCF85063 |
+| `log` | Journaux longue durée, boîte noire de 24 h et événements sur carte SD, horodatés par la RTC et le GPS (voir « Journal de navigation et boîte noire ») | Cœur 0 | SD\_MMC, PCF85063 |
 
 Les fonctions temps réel (bus, alarmes) tournent sur le cœur 1. Tout ce qui touche au réseau tourne sur le cœur 0, si bien qu’une coupure Starlink ou une page web lente ne retarde jamais une alarme. Un chien de garde matériel redémarre la carte si une tâche se bloque.
 
@@ -232,6 +232,25 @@ Chaque entrée a un nom, une logique (normalement ouvert ou normalement fermé),
 | DI8 | Acquittement par bouton, ou mode secours au démarrage | Normalement ouvert | Immédiate |
 
 Les sorties Darlington (500 mA en tirage) commandent la sirène, un feu flash ou un relais externe pour un appareil plus puissant.
+
+### Journal de navigation et boîte noire
+
+Deux niveaux d’enregistrement sur la carte microSD (D11). La tâche `log` écrit depuis le cœur 0, par un tampon en PSRAM vidé toutes les 30 à 60 s : une carte lente, pleine ou absente ne retarde jamais une alarme, et une coupure d’alimentation fait perdre au plus la dernière minute. Les trames du simulateur ne sont jamais enregistrées.
+
+**Journaux longue durée** : filtrés pour rester lisibles et légers, conservés des mois. Durée de conservation réglable ; au-delà d’un seuil d’occupation de la carte, les plus anciens sont effacés.
+
+- **Journal du bateau** : l’état du bateau échantillonné, une ligne CSV par point : heure UTC, position, SOG, COG, cap, vitesse surface, profondeur, AWA/AWS, TWA/TWS calculés, pression, température de l’eau (seulement les données présentes sur les bus). Cadence selon l’allure : 10 s en route, 5 min au mouillage ou au port ; une ligne immédiate sur un changement net (COG de plus de 10°, SOG de plus de 1 nœud, rafale). Seuils réglables. Export GPX de la trace.
+- **Journal AIS** : les phrases `!AIVDM` d’origine, horodatées par un bloc TAG NMEA (relisibles par OpenCPN et pyais). Au plus une position par navire toutes les 60 s ; données statiques une fois par jour ou quand elles changent ; filtres de distance et de type (classe A, classe B, aides à la navigation, SAR, stations de base). Un navire en approche (CPA sous un seuil) est enregistré à pleine cadence.
+- **Événements** : alarmes, mouillage, démarrages, pannes, comme le journal actuel.
+
+**Boîte noire** : 24 h glissantes à pleine précision, comme un enregistreur de vol, pour comprendre un sinistre (approche d’un navire, rafales, changements de direction, chasse au mouillage).
+
+- Tout le trafic brut horodaté : AIS et 0183 à pleine cadence, toutes les trames NMEA 2000 (format candump), changements des entrées DI et des sorties DO. Liste réglable de PGN à exclure.
+- Un fichier par heure ; les fichiers de plus de 24 h sont effacés.
+- Sur incident (alarme de mouillage, contact sec, CPA faible, bouton de la console), les 24 h précédentes et l’heure qui suit sont figées dans un dossier que l’effacement automatique ne touche jamais.
+- Volume estimé de 2 à 3 Go par 24 h avec un bus NMEA 2000 chargé, à mesurer sur le bateau : microSD industrielle de 32 Go.
+
+**Confidentialité** : ces fichiers contiennent notre trace complète et l’historique de navires identifiés par leur MMSI. Ils restent sur la carte SD, ne sont jamais envoyés au VPS ni à un tiers, se téléchargent depuis la console locale, et l’archive de diagnostic les masque par défaut.
 
 ### Notifications sur mobile
 
@@ -445,22 +464,23 @@ Un équipier déjà à bord peut aussi être raccordé sans internet, en scannan
 | Vernis de tropicalisation | Protection de la carte | Masquer les connecteurs avant |
 | Sirène ou buzzer 12 V, feu flash | Alarme locale sans internet | Branché sur une sortie Darlington |
 | Câble Ethernet blindé ou adaptateur Ethernet Starlink | Liaison internet filaire | Sinon, WiFi |
-| Carte microSD industrielle 8 à 32 Go | Journal des événements et des traces | Optionnel |
+| Carte microSD industrielle 32 Go | Journaux longue durée et boîte noire de 24 h | Indispensable pour la boîte noire |
 | Récepteur AIS avec sortie NMEA | Source des trames AIS | Si le bord n’en a pas |
 
 ### Plan de réalisation
 
 Le développement se fait par lots dans le dépôt public `Bob56fr/openAIS2WifiGateWay4MarineTraffic` (AGPL-3.0-or-later), avec une validation par lot.
 
-1. **Lot 0, dépôt :** git, licence, `CLAUDE.md`, ce cahier des charges, journal ; second environnement PlatformIO pour la carte Waveshare avec son propre fichier de broches ; les deux cartes compilent.
+1. **Lot 0, dépôt :** git, licence, `CLAUDE.md`, ce cahier des charges, journal ; environnement PlatformIO pour la carte Waveshare avec son fichier de broches et de capacités ; retrait de la DevKitC (D10).
 2. **Lot 1, portage sur le Waveshare :** CAN sur GPIO2/3, entrée 0183 sur le RS485 (GPIO17/18, sens GPIO21), Ethernet W5500, LED RGB, buzzer, carte SD ; toutes les fonctions de la v0.4 vérifiées sur cette carte.
 3. **Lot 2, entrées, sorties et alarmes :** 8 contacts secs (anti-rebond, logique, temporisation), sorties par le TCA9554, buzzer, notifications ntfy.
-4. **Lot 3, mises à jour :** GitHub Actions, Releases signées Ed25519, OTA A/B avec retour automatique, déclenchée depuis la console.
-5. **Lot 4, passerelle complète :** mode nœud NMEA 2000, second port 0183 en RS422 sur les bornes RXD/TXD, conversions dans les deux sens, règles anti-boucle.
-6. **Lot 5, mouillage :** cercle, polygones et zones dangereuses, alarmes de vent, de chasse et de profondeur, carte dans la console locale.
-7. **Lot 6, service sur le VPS :** nom dédié, broker, appairage, chiffrement de bout en bout, ntfy auto-hébergé, tests d’isolement.
-8. **Lot 7, application Android :** tableau de bord, carte et cache, alarmes à plusieurs, gestion de l’équipage.
-9. **Lot 8, bord :** IMU, coffret, protection d’alimentation, plusieurs semaines d’essais réels avant de compter sur l’alarme.
+4. **Lot 2b, journaux et boîte noire :** journaux longue durée filtrés, boîte noire de 24 h, figement sur incident, téléchargement et export GPX ; mesure des volumes réels sur le bateau.
+5. **Lot 3, mises à jour :** GitHub Actions, Releases signées Ed25519, OTA A/B avec retour automatique, déclenchée depuis la console.
+6. **Lot 4, passerelle complète :** mode nœud NMEA 2000, second port 0183 en RS422 sur les bornes RXD/TXD, conversions dans les deux sens, règles anti-boucle.
+7. **Lot 5, mouillage :** cercle, polygones et zones dangereuses, alarmes de vent, de chasse et de profondeur, carte dans la console locale.
+8. **Lot 6, service sur le VPS :** nom dédié, broker, appairage, chiffrement de bout en bout, ntfy auto-hébergé, tests d’isolement.
+9. **Lot 7, application Android :** tableau de bord, carte et cache, alarmes à plusieurs, gestion de l’équipage.
+10. **Lot 8, bord :** IMU, coffret, protection d’alimentation, plusieurs semaines d’essais réels avant de compter sur l’alarme.
 
 ### Risques et parades
 

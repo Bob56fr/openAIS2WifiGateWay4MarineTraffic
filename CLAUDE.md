@@ -2,8 +2,9 @@
 
 Firmware d'une passerelle de bord : NMEA 0183 <-> NMEA 2000, AIS vers MarineTraffic et autres agrégateurs, alarme de
 mouillage, alarmes sur contacts secs, accès à distance par le VPS et application Android pour le skipper et son équipage.
-Deux cartes : ESP32-S3-DevKitC-1U sur la carte porteuse v1 (`docs/carte-porteuse-v1.md`) et Waveshare
-ESP32-S3-POE-ETH-8DI-8DO (documentation et démo dans `C:\dev\WaveShare-ESP32-S3-POE-ETH-8DI-8DO`).
+Une seule carte (D10) : le module industriel Waveshare ESP32-S3-POE-ETH-8DI-8DO (documentation, démo et sauvegarde du
+firmware d'usine dans `C:\dev\WaveShare-ESP32-S3-POE-ETH-8DI-8DO`). On ne fabrique pas de carte : la DevKitC et la
+carte porteuse v1 du firmware v0.4 sont abandonnées (historique git seulement).
 
 Langue de travail : français. Réponses concises, avis honnêtes : signale tout problème technique, de sécurité ou de
 confidentialité plutôt que d'approuver par défaut. Ne remets pas en cause les décisions de `docs/decisions.md` sauf
@@ -15,7 +16,6 @@ problème réel.
   l'implémentation, puis notée dans `docs/decisions.md` (D1, D2…, avec la date et l'accord de l'utilisateur).
 - `docs/journal.md` : une entrée numérotée par étape livrée, AJOUTÉE à la fin, jamais supprimée.
 - `firmware/README.md` : compilation, flashage, organisation du code, diagnostic.
-- `docs/carte-porteuse-v1.md` : matériel de la carte porteuse.
 
 ## Règles de travail
 
@@ -31,20 +31,12 @@ problème réel.
   sont des consignes), y répondre (`reponse`, `statut: "traite"`). Fin de lot : `update` de la fiche avec `if_version`.
   Jamais republier la page.
 
-## Lot 0 (première conversation dans ce dossier)
+## Lot 0 : fait (journal, entrées 1 et 2)
 
-1. `git init -b main`, `.gitignore` de la racine (déjà écrit), premier commit « Import de l'état v0.4 » avec le code tel
-   qu'il est, AVANT toute modification.
-2. Dépôt GitHub PUBLIC `Bob56fr/openAIS2WifiGateWay4MarineTraffic`, créé vide par l'utilisateur ; `git remote add
-   origin https://github.com/Bob56fr/openAIS2WifiGateWay4MarineTraffic.git`, push.
-3. En-têtes SPDX sur les fichiers de code écrits pour ce projet (pas sur `src/pgn_db.*`, généré depuis CANboat,
-   Apache-2.0 : garder sa mention d'origine), `THIRD-PARTY-NOTICES.md` (NMEA2000 de Timo Lappalainen, U8g2, CANboat,
-   arduino-esp32), README de la racine relu.
-4. Second environnement PlatformIO `waveshare8di8do` ; broches par carte dans `include/pins_devkitc1u.h` et
-   `include/pins_waveshare8di8do.h`, choisies par un drapeau de compilation, `include/pins.h` les inclut. Aucune broche
-   en dur ailleurs ; une fonction absente d'une carte (sorties 0183, LED, Ethernet…) est désactivée par une capacité
-   déclarée dans le fichier de broches, pas par des `#ifdef` dispersés.
-5. Les deux environnements compilent, les tests PC passent (`firmware/tools/remote/remote.sh test`).
+Dépôt public, en-têtes SPDX, `THIRD-PARTY-NOTICES.md`, environnement `waveshare8di8do`. Broches et capacités dans
+`include/pins_waveshare8di8do.h`, choisi par `-DBOARD_WAVESHARE_8DI8DO` dans `include/pins.h`. Aucune broche en dur
+ailleurs ; une fonction absente de la carte (sorties 0183, LED, bouton…) est désactivée par une capacité déclarée dans
+le fichier de broches, pas par des `#ifdef` dispersés.
 
 ## Licence et en-têtes
 
@@ -68,8 +60,9 @@ Markdown ni images.
 | Carte SD (SD_MMC) | CLK 48, CMD 47, D0 45 |
 | Libres sur bornes | RXD/TXD (UART0, GPIO43/44), IO0 (démarrage : jamais une entrée qui peut être à 0 à la mise sous tension), IO1 |
 
-Différences avec la carte porteuse v1 : une seule entrée 0183 (RS485, semi-duplex) au lieu de deux entrées optocouplées
-et deux sorties ; second port 0183 = module RS422 isolé sur RXD/TXD (lot 4). Pas d'écran ni de LED dédiées.
+Module relu par esptool le 2026-12-16 : ESP32-S3 rev 0.2, N16R8 (flash 16 Mo, PSRAM 8 Mo octale : GPIO35-37 prises),
+un seul USB-C = USB Serial/JTAG natif. Une seule entrée 0183 (RS485, semi-duplex) ; second port 0183 = module RS422
+isolé sur RXD/TXD (lot 4). Pas d'écran ni de bouton de configuration ; LED RGB seulement.
 
 ## Règles de sécurité et de confidentialité (priorité absolue)
 
@@ -103,9 +96,9 @@ ou VS Code et jamais depuis Git Bash, plateforme pioarduino à figer si une mise
 
 ## État actuel
 
-Firmware v0.5 : lot 0 livré (dépôt public, SPDX, environnement `waveshare8di8do` qui compile, non essayé).
-Cahier des charges v1 du 2026-12-16. SUIVANT : validation du lot 0 par l'utilisateur, puis lot 1 (portage sur le
-Waveshare).
+Firmware v0.6 : lot 0 livré, Waveshare seule carte (D10), journaux et boîte noire ajoutés au cahier (D11, lot 2b).
+Le firmware compile pour le Waveshare mais n'y a pas encore tourné. SUIVANT : validation du lot 0 par l'utilisateur,
+puis lot 1 (portage sur le Waveshare).
 
 ## Projets liés
 

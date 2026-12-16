@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 RF-DIY.COM
 // Passerelle NMEA 0183 / NMEA 2000 -> MarineTraffic (UDP) + diffusion locale WiFi / USB
-// Cartes : ESP32-S3-DevKitC-1U sur la carte porteuse v1 (docs/carte-porteuse-v1.md) et Waveshare
-// ESP32-S3-POE-ETH-8DI-8DO ; broches et capacités dans include/pins_*.h
+// Carte : Waveshare ESP32-S3-POE-ETH-8DI-8DO ; broches et capacités dans include/pins_waveshare8di8do.h
 
 #include <Arduino.h>
 #include "capture.h"

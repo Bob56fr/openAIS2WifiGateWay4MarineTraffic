@@ -23,3 +23,20 @@ README de la racine. Aucun code modifié. SUIVANT : lot 0 (git, dépôt public, 
 
 À essayer par l'utilisateur : DevKitC sur la carte porteuse v1, non-régression (entrées 0183, N2K, console, écran,
 bouton). Le Waveshare n'est pas encore à essayer (lot 1). SUIVANT : lot 1.
+
+## 2. Waveshare seule carte, journaux et boîte noire au cahier (2026-12-16) — firmware 0.6.0
+
+- D10 : le module industriel Waveshare ESP32-S3-POE-ETH-8DI-8DO devient la seule carte. Retrait de l'environnement
+  `devkitc1u`, de `include/pins_devkitc1u.h` et de `docs/carte-porteuse-v1.md` ; `waveshare8di8do` devient
+  l'environnement par défaut. Le mécanisme de capacités par carte est conservé. L'essai de non-régression de la
+  DevKitC demandé à l'entrée 1 n'a plus d'objet.
+- Module relu par esptool (rien d'écrit) : ESP32-S3 rev 0.2, N16R8, USB Serial/JTAG natif ; firmware d'usine
+  sauvegardé (16 Mo) hors du dépôt.
+- D11 : cahier des charges v1.1, section « Journal de navigation et boîte noire » : journaux longue durée filtrés
+  (bateau échantillonné, AIS filtré, événements) et boîte noire de 24 h glissantes à pleine précision, figée sur
+  incident ; nouveau lot 2b.
+- Tests PC 33/33 et zip OK ; compilation du Waveshare OK (1 306 940 octets de flash, 23,8 % de RAM).
+
+Points ouverts pour le lot 1 : flash 16 Mo, PSRAM et partitions ; mot de passe du point d'accès difficile à lire
+au premier démarrage sans écran (journal série sur les bornes RXD/TXD) ; bouton de configuration (BOOT, GPIO0 ?).
+SUIVANT : validation par l'utilisateur, puis lot 1.

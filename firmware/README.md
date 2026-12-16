@@ -1,21 +1,19 @@
-# Firmware passerelle AIS — v0.5
+# Firmware passerelle marine — v0.6
 
-Deux cartes, un environnement PlatformIO chacune :
+Carte : **Waveshare ESP32-S3-POE-ETH-8DI-8DO** (ESP32-S3 N16R8 : flash 16 Mo, PSRAM 8 Mo), seule carte du projet
+(décision D10). Environnement PlatformIO `waveshare8di8do`. La DevKitC et la carte porteuse v1 du firmware v0.4 sont
+abandonnées ; elles restent dans l'historique git.
 
-| Environnement | Carte | Broches |
-|---|---|---|
-| `devkitc1u` (par défaut) | **ESP32-S3-DevKitC-1U**, seule ou sur la carte porteuse v1 ([../docs/carte-porteuse-v1.md](../docs/carte-porteuse-v1.md)) | `include/pins_devkitc1u.h` |
-| `waveshare8di8do` | **Waveshare ESP32-S3-POE-ETH-8DI-8DO** : compile, pas encore essayée (lot 1) | `include/pins_waveshare8di8do.h` |
+Le fichier `include/pins_waveshare8di8do.h` déclare les broches et les **capacités** de la carte
+(`BOARD_0183_INPUTS`, `BOARD_HAS_0183_OUT`, `BOARD_HAS_LEDS`, `BOARD_HAS_BTN_CONFIG`, `BOARD_HAS_I2C`) ; le code teste
+ces capacités par un simple `if`, sans `#ifdef`, et une broche absente vaut `PIN_NONE`. `include/pins.h` le choisit
+d'après `-DBOARD_WAVESHARE_8DI8DO`. Aucune broche n'est écrite ailleurs.
 
-Chaque fichier de broches déclare aussi les **capacités** de sa carte (`BOARD_0183_INPUTS`, `BOARD_HAS_0183_OUT`,
-`BOARD_HAS_LEDS`, `BOARD_HAS_BTN_CONFIG`, `BOARD_HAS_I2C`) ; le code teste ces capacités par un simple `if`, sans
-`#ifdef`, et une broche absente vaut `PIN_NONE`. `include/pins.h` choisit le fichier d'après `-DBOARD_DEVKITC1U` ou
-`-DBOARD_WAVESHARE_8DI8DO`. Aucune broche n'est écrite ailleurs.
-
-Waveshare, état du lot 0 : CAN sur GPIO2/3, une seule entrée 0183 (RS485 en réception, sens GPIO21 piloté par
-l'UART), pas de sorties 0183, ni LED ni bouton de configuration, I2C interne (GPIO42/41) pour l'écran optionnel ;
-journal série sur les bornes RXD/TXD (UART0), port USB = port COM NMEA. Ethernet, entrées DI, sorties DO, buzzer,
-LED RGB et carte SD : lots 1 et 2. Brochage relevé dans la démo Waveshare, à confirmer sur le schéma.
+État actuel (compile, pas encore essayé sur la carte : lot 1) : CAN sur GPIO2/3, une entrée 0183 (RS485 en
+réception, sens GPIO21 piloté par l'UART), pas de sorties 0183, ni LED ni bouton de configuration, I2C interne
+(GPIO42/41) pour l'écran optionnel ; journal série sur les bornes RXD/TXD (UART0), port USB-C = port COM NMEA.
+Ethernet, entrées DI, sorties DO, buzzer, LED RGB et carte SD : lots 1 et 2. Brochage relevé dans la démo Waveshare,
+à confirmer sur le schéma.
 
 ## Compiler et flasher
 
@@ -23,12 +21,12 @@ Prérequis : [PlatformIO](https://platformio.org/) (extension VS Code, ou `pip i
 
 ```sh
 cd firmware
-pio run                      # compiler pour la DevKitC (environnement par défaut)
-pio run -e waveshare8di8do   # compiler pour le Waveshare
-pio run -t upload            # flasher la DevKitC (câble sur le port USB "UART")
-pio run -e waveshare8di8do -t upload   # flasher le Waveshare (port USB-C)
-pio device monitor           # logs (port "UART", 115200 bauds)
+pio run                      # compiler
+pio run -t upload            # flasher par le port USB-C (USB Serial/JTAG natif de l'ESP32-S3)
 ```
+
+Sauvegarde du firmware d'usine Waveshare (16 Mo, relue le 2026-12-16) : à remettre avec
+`esptool --port COMx write-flash 0 sauvegarde-usine-2026-12-16-16Mo.bin` (fichier gardé hors du dépôt).
 
 ### Pièges sous Windows
 
@@ -43,24 +41,21 @@ pio device monitor           # logs (port "UART", 115200 bauds)
 Plateforme testée : pioarduino 61.4.0 (arduino-esp32 4.0.0, ESP-IDF 6.1). L'URL `stable` du `platformio.ini`
 suit les nouvelles versions ; la figer si une mise à jour casse la compilation.
 
-La DevKitC a deux ports USB-C :
-
-| Port | Rôle dans ce firmware |
-|---|---|
-| **UART** (convertisseur USB-série) | Flashage et logs de debug |
-| **USB** (natif ESP32-S3) | Port COM NMEA 0183 pour le PC (OpenCPN…) |
+Le Waveshare n'a qu'un port USB-C, natif de l'ESP32-S3 : flashage et port COM NMEA 0183 pour le PC (OpenCPN…).
+Le journal série sort sur les bornes RXD/TXD (adaptateur USB-série 3,3 V, 115200 bauds) ; il est aussi dans la
+console web et l'archive de diagnostic.
 
 ## Premier démarrage
 
 1. Au premier démarrage, la carte crée un point d'accès `AIS-GW-xxxx` avec un mot de passe aléatoire de 8 caractères.
-   Les deux s'affichent dans les logs et sur l'écran s'il est branché.
+   Les deux s'affichent dans le journal série (bornes RXD/TXD) et sur l'écran s'il est branché. Sur le Waveshare
+   sans écran, ce mot de passe n'est donc pas encore facile à lire : à régler au lot 1.
 2. Se connecter à ce point d'accès, puis ouvrir `http://192.168.4.1`.
 3. Renseigner le ou les réseaux WiFi avec internet (partage de connexion du téléphone, Starlink…) et
    la destination MarineTraffic (IP et port fournis par MarineTraffic après acceptation de la station).
 4. Enregistrer : la carte redémarre et se connecte.
 
-Retour à la configuration usine : appui de 10 s sur le bouton SW1 (GPIO13) de la carte porteuse. Le Waveshare n'a
-pas encore de bouton de configuration.
+Retour à la configuration usine : pas encore de bouton sur le Waveshare (question ouverte : bouton BOOT, GPIO0).
 
 ## Tester sans bus NMEA
 
@@ -73,8 +68,8 @@ Cocher **Simulateur de trames** dans la page web. La carte injecte des phrases A
 
 Les phrases simulées ne sont **jamais** envoyées à MarineTraffic ni aux autres agrégateurs.
 
-Pour tester une vraie entrée 0183 sans carte porteuse : relier le TX d'un adaptateur USB-série 3,3 V à GPIO18
-(IN #1, 38400 bauds) ou GPIO16 (IN #2, 4800 bauds), masses communes, et envoyer un fichier de trames enregistrées.
+Pour tester la vraie entrée 0183 : brancher un adaptateur USB-RS485 sur les bornes RS485 A/B (A vers A, B vers B,
+38400 bauds par défaut) et envoyer un fichier de trames enregistrées.
 
 ## Tests de la conversion AIS (sur PC)
 
@@ -147,7 +142,7 @@ Le flashage reste à faire depuis le PC relié à la carte en USB.
 | Fichier | Rôle |
 |---|---|
 | `include/pins.h` | Choix de la carte (drapeau de compilation), `PIN_NONE`, contrôles |
-| `include/pins_<carte>.h` | Broches et capacités de chaque carte (DevKitC : identique à la doc matériel) |
+| `include/pins_waveshare8di8do.h` | Broches et capacités du Waveshare |
 | `src/main.cpp` | Initialisation et boucle principale |
 | `src/config.*` | Configuration en mémoire flash (NVS) |
 | `src/stats.*` | Compteurs et états affichés par la page web et l'écran |

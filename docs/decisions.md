@@ -5,7 +5,7 @@ Chaque décision porte un numéro, sa date et son origine. On n'en supprime jama
 
 | N° | Date | Décision | Origine |
 |---|---|---|---|
-| D1 | 2026-12-16 | Le projet part du firmware openAIS2WifiGateWay4MarineTraffic v0.4. Le Waveshare ESP32-S3-POE-ETH-8DI-8DO en devient une seconde carte, à côté de la carte porteuse v1. | Utilisateur |
+| D1 | 2026-12-16 | Le projet part du firmware openAIS2WifiGateWay4MarineTraffic v0.4. Le Waveshare ESP32-S3-POE-ETH-8DI-8DO en devient une seconde carte, à côté de la carte porteuse v1. **Remplacée en partie par D10** (le Waveshare seule carte). | Utilisateur |
 | D2 | 2026-12-16 | Dépôt GitHub public `Bob56fr/openAIS2WifiGateWay4MarineTraffic`, licence AGPL-3.0-or-later. | Utilisateur |
 | D3 | 2026-12-16 | Le service sera utilisé par de nombreux skippers sans lien entre eux : données séparées, aucune fuite entre eux ni vers des tiers. D'où le chiffrement de bout en bout entre le module et les téléphones appairés ; le VPS est une « boîte aux lettres » sur le modèle du relais d'openRemoteTRX. | Utilisateur (exigence), proposition du cahier |
 | D4 | 2026-12-16 | Accès à distance par le VPS OVH existant (modèle `relay.rf-diy.com`), nom dédié, connexion sortante du module (MQTT sur WebSocket 443), valable par Starlink et par 4G. | Utilisateur (VPS), proposition du cahier |
@@ -14,6 +14,8 @@ Chaque décision porte un numéro, sa date et son origine. On n'en supprime jama
 | D7 | 2026-12-16 | Équipage : raccordement par QR code affiché chez le skipper, rôle et durée de validité (charter à équipage tournant), retrait depuis le téléphone du skipper ou la console web. | Utilisateur |
 | D8 | 2026-12-16 | Carte Android au choix (OSM + OpenSeaMap, Google en option) avec les voisins AIS ; cache de 3 km autour du mouillage à la création de l'alarme, depuis nos propres tuiles vectorielles (la règle d'OSM interdit le préchargement). | Utilisateur, réserve du cahier |
 | D9 | 2026-12-16 | Zone de mouillage en cercle ou en polygone, zones dangereuses ; alarmes de vent et de mouvements anormaux ; IMU (BNO085 sur l'I2C) en option. | Utilisateur |
+| D10 | 2026-12-16 | Le module industriel Waveshare ESP32-S3-POE-ETH-8DI-8DO est la seule carte : pas de fabrication de carte, carte porteuse v1 abandonnée. Environnement `devkitc1u`, `pins_devkitc1u.h` et `docs/carte-porteuse-v1.md` retirés (restent dans l’historique git) ; le mécanisme de capacités par carte est conservé. Module relu le 2026-12-16 : N16R8 (flash 16 Mo, PSRAM 8 Mo), USB Serial/JTAG natif. | Utilisateur |
+| D11 | 2026-12-16 | Enregistrement sur carte SD à deux niveaux : journaux longue durée filtrés (journal du bateau échantillonné, AIS filtré, événements) et boîte noire de 24 h glissantes à pleine précision, tout le trafic brut y compris NMEA 2000, figée sur incident. Lot 2b. | Utilisateur (exigence, 24 h), proposition du cahier (filtres, formats) |
 
 ## Questions ouvertes
 

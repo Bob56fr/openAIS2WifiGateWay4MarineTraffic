@@ -3,15 +3,14 @@
 **Passerelle de bord libre sur ESP32-S3** : NMEA 0183 ↔ NMEA 2000, AIS vers MarineTraffic et les autres agrégateurs,
 alarme de mouillage et alarmes sur contacts secs, avec une application Android pour le skipper et son équipage.
 
-> ⚠️ Projet en cours de développement. Le firmware v0.5 fonctionne sur la carte porteuse v1 ; le reste est décrit dans
-> le [cahier des charges](docs/cahier-des-charges.md).
+> ⚠️ Projet en cours de développement. Le firmware (v0.6) part de la version 0.4 et se porte sur la carte Waveshare ;
+> le reste est décrit dans le [cahier des charges](docs/cahier-des-charges.md).
 
-## Cartes prises en charge
+## Matériel
 
-| Carte | État |
-|---|---|
-| ESP32-S3-DevKitC-1U sur la [carte porteuse v1](docs/carte-porteuse-v1.md) | Firmware v0.5 |
-| Waveshare ESP32-S3-POE-ETH-8DI-8DO (CAN et RS485 isolés, Ethernet, PoE, 8 entrées, 8 sorties) | Compile (v0.5), portage au lot 1 |
+Module industriel **Waveshare ESP32-S3-POE-ETH-8DI-8DO** : ESP32-S3 (16 Mo de flash, 8 Mo de PSRAM), CAN et RS485
+isolés, Ethernet et PoE, 8 entrées optocouplées, 8 sorties, buzzer, RTC, carte microSD. État : le firmware compile,
+portage en cours (lot 1).
 
 ## Documentation
 

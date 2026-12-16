@@ -5,8 +5,8 @@
 # Usage (depuis Git Bash, à la racine du dépôt) :
 #   firmware/tools/remote/remote.sh setup   # une fois : venv avec platformio, ziglang (compilateur C++), pyais
 #   firmware/tools/remote/remote.sh test    # tests PC de la conversion N2K -> AIS (vérifiés par pyais)
-#   firmware/tools/remote/remote.sh build   # compilation du firmware ESP32-S3, les deux cartes
-# Le firmware compilé reste sur le serveur : ~/aisgw/firmware/.pio/build/<devkitc1u|waveshare8di8do>/firmware.bin
+#   firmware/tools/remote/remote.sh build   # compilation du firmware (Waveshare ESP32-S3-POE-ETH-8DI-8DO)
+# Le firmware compilé reste sur le serveur : ~/aisgw/firmware/.pio/build/waveshare8di8do/firmware.bin
 set -euo pipefail
 HOST="${AISGW_HOST:-chris@192.168.1.193}"
 HERE="$(cd "$(dirname "$0")" && pwd)"

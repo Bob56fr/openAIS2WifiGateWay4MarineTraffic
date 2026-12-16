@@ -7,12 +7,11 @@
 
 #define PIN_NONE (-1)
 
-#if defined(BOARD_DEVKITC1U)
-#include "pins_devkitc1u.h"
-#elif defined(BOARD_WAVESHARE_8DI8DO)
+// Une seule carte aujourd'hui (D10) ; une future révision du Waveshare aurait son propre fichier ici.
+#if defined(BOARD_WAVESHARE_8DI8DO)
 #include "pins_waveshare8di8do.h"
 #else
-#error "Carte non choisie : compiler avec -DBOARD_DEVKITC1U ou -DBOARD_WAVESHARE_8DI8DO"
+#error "Carte non choisie : compiler avec -DBOARD_WAVESHARE_8DI8DO"
 #endif
 
 static_assert(BOARD_0183_INPUTS >= 1 && BOARD_0183_INPUTS <= 2, "1 ou 2 entrées NMEA 0183");
