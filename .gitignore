@@ -1,0 +1,13 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+.vscode/
+# Python
+__pycache__/
+.venv/
+# Secrets et fichiers locaux
+*.key
+*.pem
+secrets.*
+local.properties
