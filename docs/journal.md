@@ -123,3 +123,26 @@ Essais sur la carte faits par l'utilisateur : installation et réinstallation pa
 WiFi et console sur http://passerelle.local, mot de passe, état Ethernet / SD / RTC, buzzer, bouton BOOT.
 Lot 1 validé. Décisions du jour : D5 revue (alertes par FCM sans contenu, WiFi du bord et VPS), D13 (service
 bateau sur server-23 pour le moment). SUIVANT : lot 2 (entrées DI, sorties DO, alarmes).
+
+## 9. Lot 2 : entrées, sorties et alarmes sur contacts secs (2026-12-17) — firmware 0.8.0
+
+Cahier v1.3 (D5 revue, D14 point d'accès permanent) : plus de ntfy dans le module, le lot 2 prépare seulement la
+file des alertes.
+
+- `lib/alarm` (C++ portable) : anti-rebond 50 ms, contact normalement ouvert ou fermé, temporisation, machine
+  d'états commune (normal, temporisation, alarme, retombée à acquitter, acquittée, rappel), compteur de cycles
+  sur une heure glissante, rôles (désactivée, permanente, si armée, compteur, bouton d'acquittement), motifs du
+  buzzer (urgente, avertissement). 36 tests PC.
+- `src/io.*` : tâche « alarmes » sur le cœur 1, priorité 3, chien de garde ; entrées toutes les 10 ms ; sorties
+  DO par le TCA9554, forcées au repos tout au début du démarrage, réécrites et relues chaque seconde (alarme
+  interne « Sorties DO » si le TCA9554 ne répond plus) ; buzzer piloté par cette tâche ; événements relayés à la
+  boucle principale par une file (journal, notifications).
+- `src/i2c_bus.*` : verrou du bus I2C partagé (TCA9554, RTC, écran) ; Wire ne protège qu'une transaction.
+- Console : page « Entrées et sorties » (état toutes les 2 s, réglages sans redémarrage, armement, acquittement,
+  test de 2 s par sortie), bandeau d'alarme et ligne d'état sur la page principale, `/api/io`. Réglages en NVS et
+  dans `boat.toml` (`[alarms]`, `[[input]]`). BOOT court : acquitte ; LED RGB rouge clignotante en alarme.
+- Polarités des DI et DO non documentées par Waveshare (ni schéma ni notice en ligne) : déduites de la démo,
+  isolées dans le fichier de broches, à vérifier sur la carte (procédure dans `firmware/README.md`).
+
+Tests PC 33/33, zip OK, alarmes 36/36 ; compilation OK sans avertissement (1 545 318 octets, 25,3 % de RAM).
+Image : `passerelle-0.8.0.factory.bin`, à côté de la sauvegarde d'usine. Essais sur la carte à faire.

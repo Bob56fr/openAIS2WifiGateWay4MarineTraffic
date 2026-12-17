@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <sys/time.h>
+#include "i2c_bus.h"
 #include "log.h"
 #include "pins.h"
 
@@ -20,6 +21,8 @@ static uint8_t bin2bcd(uint8_t v) { return (uint8_t)(((v / 10) << 4) | (v % 10))
 
 void rtc_init() {
   if (!BOARD_HAS_RTC) return;
+  I2cLock lock;
+  if (!lock.ok()) return;
   Wire.beginTransmission(I2C_ADDR_PCF85063);
   Wire.write(REG_SECONDS);
   if (Wire.endTransmission(false) != 0 || Wire.requestFrom((uint8_t)I2C_ADDR_PCF85063, (uint8_t)7) != 7) {
@@ -61,6 +64,8 @@ void rtc_set(time_t utc) {
   struct tm t;
   gmtime_r(&utc, &t);
   if (t.tm_year < 100 || t.tm_year > 199) return;
+  I2cLock lock;
+  if (!lock.ok()) return;
   Wire.beginTransmission(I2C_ADDR_PCF85063);
   Wire.write(REG_SECONDS);
   Wire.write(bin2bcd(t.tm_sec));   // OS à 0

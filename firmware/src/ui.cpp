@@ -5,6 +5,7 @@
 #include "buzzer.h"
 #include "config.h"
 #include "display.h"
+#include "io.h"
 #include "log.h"
 #include "net.h"
 #include "pins.h"
@@ -44,6 +45,7 @@ static void leds() {
 // LED RGB : couleur = état du réseau, éclair cyan (au plus 1 par seconde) = trafic sur les bus
 //   bleu clignotant : point d'accès allumé (installation, secours, bouton)
 //   orange clignotant : aucun réseau ; jaune : réseau sans internet ; vert : internet
+//   rouge clignotant rapide : alarme qui sonne (prioritaire sur tout le reste)
 static void rgbLed(uint32_t pressedMs) {
   if (!BOARD_HAS_RGB_LED) return;
   static uint32_t s_rgb = 0xFFFFFFFF, s_flashUntil = 0, s_lastFlash = 0;
@@ -52,6 +54,7 @@ static void rgbLed(uint32_t pressedMs) {
   uint32_t c;
   if (pressedMs >= RESET_PRESS_MS) c = 0x400000;            // rouge : retour usine
   else if (pressedMs >= AP_PRESS_MS) c = 0x000040;          // bleu fixe : relâcher pour le point d'accès
+  else if (io_anySounding()) c = (now / 250) % 2 ? 0x400000 : 0;
   else if (g_stats.apActive) c = blink ? 0x000040 : 0;
   else if (!net_online()) c = blink ? 0x301000 : 0;
   else if (!g_stats.internetOk) c = 0x302000;
@@ -61,13 +64,13 @@ static void rgbLed(uint32_t pressedMs) {
     s_lastFlash = now;
     s_flashUntil = now + 50;
   }
-  if ((int32_t)(s_flashUntil - now) > 0 && !pressedMs) c = 0x003030;
+  if ((int32_t)(s_flashUntil - now) > 0 && !pressedMs && !io_anySounding()) c = 0x003030;
   if (c == s_rgb) return;   // l'écriture prend du temps : seulement sur changement
   s_rgb = c;
   rgbLedWriteOrdered(PIN_LED_RGB, LED_COLOR_ORDER_RGB, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
 }
 
-// Bouton : appui court = page suivante de l'écran ; 3 s = point d'accès de secours ; 10 s = configuration usine.
+// Bouton : appui court = acquitter les alarmes qui sonnent, sinon page suivante de l'écran ; 3 s = point d'accès de secours ; 10 s = configuration usine.
 // Retourne la durée de l'appui en cours (0 si relâché).
 static uint32_t button() {
   if (!BOARD_HAS_BTN_CONFIG) return 0;
@@ -102,7 +105,12 @@ static uint32_t button() {
       LOG("Bouton : point d'accès demandé");
       net_startApButton();
     } else if (held > DEBOUNCE_MS) {
-      display_onButton();
+      if (io_anySounding()) {
+        LOG("Bouton : alarmes acquittées");
+        io_ackAll();
+      } else {
+        display_onButton();
+      }
     }
   }
   return 0;

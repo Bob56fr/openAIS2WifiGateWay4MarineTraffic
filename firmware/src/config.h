@@ -2,6 +2,7 @@
 // Copyright (C) 2026 RF-DIY.COM
 #pragma once
 #include <Arduino.h>
+#include <AlarmLogic.h>
 
 constexpr int MAX_STA = 3;    // réseaux WiFi clients mémorisés (téléphone, Starlink, marina…)
 constexpr int MAX_DEST = 3;
@@ -24,6 +25,17 @@ struct AisDest {
   String host;      // IP ou nom d'hôte fourni par l'agrégateur
   uint16_t port = 0;
   bool enabled = false;
+};
+
+// Entrées sur contacts secs et alarmes (lot 2, voir io.h). Structure simple (sans String) : copiée telle
+// quelle vers la tâche des alarmes, et enregistrée en NVS comme un bloc.
+constexpr int IO_INPUTS = 8;
+constexpr int IO_NAME_LEN = 24;
+
+struct IoConfig {
+  char name[IO_INPUTS][IO_NAME_LEN] = {};      // vide = "DI1"…
+  alarms::InputConfig in[IO_INPUTS];           // par défaut : entrée désactivée
+  uint16_t reminderMin = 10;                   // rappel après acquittement si le défaut dure (0 = jamais)
 };
 
 struct Config {
@@ -60,12 +72,16 @@ struct Config {
 
   bool displaySh1106 = false;  // false = SSD1306 (DFR0650)
   bool simulator = false;      // injecte des trames de test (jamais envoyées aux agrégateurs)
+
+  IoConfig io;
+  bool ioArmed = false;         // surveillance (intrusion) armée ; gardée au redémarrage
 };
 
 extern Config g_cfg;
 
 void config_load();
 void config_save();
+void config_saveArmed();     // armement seul (écriture courte)
 void config_factoryReset();
 
 // Configuration au format TOML (boat.toml) ; mots de passe toujours masqués ("***").

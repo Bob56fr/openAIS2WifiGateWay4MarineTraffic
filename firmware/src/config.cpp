@@ -61,6 +61,14 @@ void config_load() {
   g_cfg.tcpPort = prefs.getUShort("tcpPort", 10110);
   g_cfg.displaySh1106 = prefs.getBool("sh1106", false);
   g_cfg.simulator = prefs.getBool("sim", false);
+  // Entrées : blocs de taille fixe ; taille différente (autre version du firmware) = réglages par défaut
+  g_cfg.io = IoConfig();
+  if (prefs.getBytesLength("ioIn") == sizeof(g_cfg.io.in)) prefs.getBytes("ioIn", g_cfg.io.in, sizeof(g_cfg.io.in));
+  if (prefs.getBytesLength("ioName") == sizeof(g_cfg.io.name))
+    prefs.getBytes("ioName", g_cfg.io.name, sizeof(g_cfg.io.name));
+  for (auto& n : g_cfg.io.name) n[IO_NAME_LEN - 1] = 0;
+  g_cfg.io.reminderMin = prefs.getUShort("ioRem", 10);
+  g_cfg.ioArmed = prefs.getBool("ioArm", false);
   prefs.end();
 
   // Premier démarrage : identifiants du point d'accès générés et mémorisés
@@ -109,6 +117,16 @@ void config_save() {
   prefs.putUShort("tcpPort", g_cfg.tcpPort);
   prefs.putBool("sh1106", g_cfg.displaySh1106);
   prefs.putBool("sim", g_cfg.simulator);
+  prefs.putBytes("ioIn", g_cfg.io.in, sizeof(g_cfg.io.in));
+  prefs.putBytes("ioName", g_cfg.io.name, sizeof(g_cfg.io.name));
+  prefs.putUShort("ioRem", g_cfg.io.reminderMin);
+  prefs.putBool("ioArm", g_cfg.ioArmed);
+  prefs.end();
+}
+
+void config_saveArmed() {
+  prefs.begin(NS, false);
+  prefs.putBool("ioArm", g_cfg.ioArmed);
   prefs.end();
 }
 
@@ -154,6 +172,23 @@ String config_toml(bool hideOwn) {
        " }\nin2 = { baud = " + String(g_cfg.in2Baud) + ", invert = " + yes(g_cfg.in2Invert) + " }\n";
   t += "\n[local]\ntcp_port = " + String(g_cfg.tcpPort) + "\nudp_broadcast = " + yes(g_cfg.udpBroadcast) +
        "\nudp_port = " + String(g_cfg.udpPort) + "\n";
+  static const char* roles[] = {"off", "alarm", "armed", "counter", "ack_button"};
+  t += "\n[alarms]\nreminder_min = " + String(g_cfg.io.reminderMin) + "\narmed = " + yes(g_cfg.ioArmed) + "\n";
+  for (int i = 0; i < IO_INPUTS; i++) {
+    const alarms::InputConfig& c = g_cfg.io.in[i];
+    if (c.role == 0 && !g_cfg.io.name[i][0]) continue;
+    String outs;
+    for (int b = 0; b < 8; b++)
+      if (c.outputs & (1 << b)) {
+        if (!outs.isEmpty()) outs += ", ";
+        outs += String(b + 1);
+      }
+    t += "\n[[input]]\nnumber = " + String(i + 1) + "\nname = " + tq(g_cfg.io.name[i]) + "\nrole = \"" +
+         roles[c.role < alarms::ROLE_COUNT ? c.role : 0] + "\"\ncontact = \"" + (c.normallyClosed ? "nc" : "no") +
+         "\"\ndelay_s = " + String(c.delayS) + "\npriority = \"" + (c.priority ? "warning" : "urgent") +
+         "\"\noutputs = [" + outs + "]\n";
+    if (c.role == (uint8_t)alarms::Role::Counter) t += "max_per_hour = " + String(c.maxPerHour) + "\n";
+  }
   t += "\n[misc]\ndisplay_sh1106 = " + String(yes(g_cfg.displaySh1106)) + "\nsimulator = " + yes(g_cfg.simulator) + "\n";
   return t;
 }

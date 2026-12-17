@@ -11,7 +11,9 @@ static constexpr uint32_t DUTY_ON = 128;   // rapport cyclique 50 %
 
 static bool s_ready = false;
 static bool s_on = false;
-static uint32_t s_until = 0;
+static volatile uint32_t s_beepMs = 0;      // demande de bip (0 = aucune), prise par buzzer_service()
+static uint32_t s_beepUntil = 0;
+static bool s_beeping = false;
 
 void buzzer_init() {
   if (!BOARD_HAS_BUZZER) return;
@@ -20,16 +22,19 @@ void buzzer_init() {
   else LOG("Buzzer : PWM indisponible sur GPIO%d", PIN_BUZZER);
 }
 
-void buzzer_beep(uint32_t ms) {
-  if (!s_ready) return;
-  ledcWrite(PIN_BUZZER, DUTY_ON);
-  s_on = true;
-  s_until = millis() + ms;
-}
+void buzzer_beep(uint32_t ms) { s_beepMs = ms ? ms : 1; }
 
-void buzzer_loop() {
-  if (s_on && (int32_t)(millis() - s_until) >= 0) {
-    ledcWrite(PIN_BUZZER, 0);
-    s_on = false;
+void buzzer_service(uint32_t now, bool alarmOn) {
+  if (!s_ready) return;
+  uint32_t req = s_beepMs;
+  if (req) {
+    s_beepMs = 0;
+    s_beepUntil = now + req;
+    s_beeping = true;
   }
+  if (s_beeping && (int32_t)(now - s_beepUntil) >= 0) s_beeping = false;
+  bool on = alarmOn || s_beeping;
+  if (on == s_on) return;
+  s_on = on;
+  ledcWrite(PIN_BUZZER, on ? DUTY_ON : 0);
 }

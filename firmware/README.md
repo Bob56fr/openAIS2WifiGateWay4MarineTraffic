@@ -1,4 +1,4 @@
-# Firmware passerelle marine — v0.7
+# Firmware passerelle marine — v0.8
 
 Carte : **Waveshare ESP32-S3-POE-ETH-8DI-8DO** (ESP32-S3 N16R8 : flash 16 Mo, PSRAM 8 Mo), seule carte du projet
 (décision D10). Environnement PlatformIO `waveshare8di8do`. La DevKitC et la carte porteuse v1 du firmware v0.4 sont
@@ -6,14 +6,16 @@ abandonnées ; elles restent dans l'historique git.
 
 Le fichier `include/pins_waveshare8di8do.h` déclare les broches et les **capacités** de la carte
 (`BOARD_0183_INPUTS`, `BOARD_HAS_0183_OUT`, `BOARD_HAS_LEDS`, `BOARD_HAS_RGB_LED`, `BOARD_HAS_BTN_CONFIG`,
-`BOARD_HAS_I2C`, `BOARD_HAS_RTC`, `BOARD_HAS_BUZZER`, `BOARD_HAS_SD`, `BOARD_HAS_ETH_W5500`) ; le code teste
+`BOARD_HAS_I2C`, `BOARD_HAS_RTC`, `BOARD_HAS_BUZZER`, `BOARD_HAS_SD`, `BOARD_HAS_ETH_W5500`, `BOARD_HAS_DI`,
+`BOARD_HAS_DO`) ; le code teste
 ces capacités par un simple `if`, sans `#ifdef`, et une broche absente vaut `PIN_NONE`. `include/pins.h` le choisit
 d'après `-DBOARD_WAVESHARE_8DI8DO`. Aucune broche n'est écrite ailleurs.
 
 Pris en charge (lot 1, firmware 0.7) : CAN sur GPIO2/3 (écoute seule), une entrée 0183 sur le RS485 (réception,
 sens GPIO21 piloté par l'UART), Ethernet W5500 prioritaire et WiFi client en secours, carte microSD (montage et état),
 horloge RTC PCF85063, LED RGB d'état, buzzer, bouton BOOT, flash 16 Mo et PSRAM 8 Mo. Pas de sorties 0183 (lot 4).
-Entrées DI et sorties DO : lot 2. Brochage relevé dans la démo Waveshare, à confirmer sur le schéma.
+Lot 2 (firmware 0.8) : entrées DI1-DI8, sorties DO1-DO8 (TCA9554) et alarmes sur contacts secs, voir plus bas.
+Brochage relevé dans la démo Waveshare, à confirmer sur le schéma.
 
 ## Compiler et flasher
 
@@ -105,10 +107,45 @@ entre le téléphone et la passerelle.
 | Jaune | Réseau sans internet |
 | Vert | Internet |
 | Éclair cyan (1 par seconde au plus) | Trafic sur un bus NMEA |
+| Rouge clignotant rapide | Alarme qui sonne (prioritaire) |
 
-Bouton **BOOT** : appui court = page suivante de l'écran ; 3 s (bip, LED bleue) = point d'accès ; 10 s (LED rouge,
+Bouton **BOOT** : appui court = acquitter les alarmes qui sonnent (sinon page suivante de l'écran) ; 3 s (bip, LED bleue) = point d'accès ; 10 s (LED rouge,
 bip long) = retour à la configuration usine. Ne pas le tenir appuyé à la mise sous tension (la carte démarrerait
 en mode téléchargement).
+
+## Entrées, sorties et alarmes (lot 2)
+
+Page **Entrées et sorties** de la console (`/io`, état rafraîchi toutes les 2 s ; `/api/io` en JSON).
+
+- **Tâche temps réel** sur le cœur 1, priorité 3 (au-dessus de la boucle principale), surveillée par le chien de
+  garde (5 s) : lecture des entrées toutes les 10 ms, alarmes, sorties, buzzer. Rien ne dépend du réseau, de la
+  console ni de la carte SD ; la boucle principale ne fait que relayer les événements (journal, notifications).
+- **Entrée** : nom, rôle (désactivée, alarme permanente, alarme si la surveillance est armée, compteur de cycles,
+  bouton d'acquittement), contact normalement ouvert ou fermé, temporisation, priorité (urgente : buzzer 0,5 s sur
+  1 s ; avertissement : 3 bips toutes les 30 s), sorties DO à activer. Anti-rebond de 50 ms. Toutes les entrées
+  sont désactivées par défaut. Réglages pris en compte sans redémarrer.
+- **Alarme** : sonne jusqu'à l'acquittement, même si le défaut disparaît ; acquittée et défaut toujours présent,
+  elle sonne de nouveau après le délai de rappel (10 min par défaut). Acquittement : console, bouton BOOT (appui
+  court), ou une entrée « bouton d'acquittement ». Désarmer la surveillance arrête une alarme d'intrusion.
+- **Sorties** : forcées au repos tout au début du démarrage (avant le journal et le réseau), puis réécrites et
+  relues toutes les secondes ; un TCA9554 qui ne répond plus déclenche l'alarme interne « Sorties DO » (buzzer).
+  Bouton de test de 2 s par sortie.
+- **Bus I2C partagé** (TCA9554, RTC, écran) : verrou `I2cLock` (`src/i2c_bus.*`) autour de chaque échange.
+
+**À vérifier sur la carte avant de brancher une sirène** (polarités non documentées par Waveshare, déduites de la
+démo, dans `include/pins_waveshare8di8do.h`) :
+
+1. LED + résistance de 1 kΩ entre le +12 V et DO1. Mettre sous tension : la LED doit rester éteinte pendant tout
+   le démarrage. Recommencer en tenant BOOT appuyé (le firmware ne tourne pas) : noter si elle s'allume.
+2. Bouton de test DO1 : la LED s'allume 2 s. Si elle fait l'inverse (allumée au repos, éteinte au test), la
+   polarité `DO_ACTIVE_BIT` est fausse : le signaler.
+3. Fermer un contact entre DI1 et son commun : la page doit afficher « fermé ». Sinon, `DI_CLOSED_LEVEL` est faux.
+4. Régler DI1 en alarme permanente, contact normalement ouvert, 0 s, DO1 : fermer le contact → buzzer, LED
+   rouge, DO1 active, notification ; rouvrir → l'alarme continue ; BOOT court → silence.
+
+Tests sur PC (`remote.sh test`) : `test/host/test_alarm.cpp`, 36 vérifications (anti-rebond, NO/NF,
+temporisation, verrouillage, acquittement, rappel, compteur, armement, bouton, passage de `millis()` par zéro,
+motifs du buzzer).
 
 ## Tester sans bus NMEA
 
@@ -131,7 +168,8 @@ les convertit, et `test/host/run_tests.py` décode les phrases obtenues avec **p
 pour vérifier chaque champ, la longueur des phrases (≤ 82 caractères), la somme de contrôle, la voie A/B et
 `!AIVDM` / `!AIVDO`.
 
-Sur le serveur de dev (voir ci-dessous) : `firmware/tools/remote/remote.sh test` → `33/33 cas OK` puis `OK zip`
+Sur le serveur de dev (voir ci-dessous) : `firmware/tools/remote/remote.sh test` → `33/33 cas OK`, `OK zip`, puis
+`36/36 vérifications OK (alarmes)`
 (16 cas de conversion N2K, 10 cas de génération des trames de notre bateau).
 
 ## Diagnostic à distance
@@ -220,7 +258,10 @@ Le flashage reste à faire depuis le PC relié à la carte en USB.
 | `src/capture.*` | Capture du trafic (profils, filtres, compteurs, seuils d'arrêt) dans LittleFS |
 | `lib/diag/` | `ZipStream` : archive ZIP au fil de l'eau (C++ portable, testée sur PC) |
 | `src/ui.*` | LED RGB et bouton BOOT |
-| `src/buzzer.*`, `src/rtc.*`, `src/sdcard.*` | Buzzer, horloge PCF85063, carte microSD |
+| `src/io.*` | Entrées DI, sorties DO (TCA9554), tâche temps réel des alarmes |
+| `lib/alarm/` | Logique des alarmes (anti-rebond, NO/NF, temporisation, acquittement, compteur ; C++ portable, testée sur PC) |
+| `src/i2c_bus.*` | Bus I2C partagé entre tâches (verrou) |
+| `src/buzzer.*`, `src/rtc.*`, `src/sdcard.*` | Buzzer (piloté par la tâche des alarmes), horloge PCF85063, carte microSD |
 | `tools/installer/` | Page d'installation (Chrome / Edge) et copie d'esptool-js |
 | `src/simulator.*` | Trames de test |
 

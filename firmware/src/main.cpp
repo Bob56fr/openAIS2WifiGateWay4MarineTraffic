@@ -9,6 +9,8 @@
 #include "capture.h"
 #include "config.h"
 #include "diag.h"
+#include "i2c_bus.h"
+#include "io.h"
 #include "logbuf.h"
 #include "display.h"
 #include "log.h"
@@ -34,6 +36,10 @@ void main_serviceIo() {
 }
 
 void setup() {
+  // Avant tout : sorties DO forcées inactives (une sirène ne doit pas rester commandée pendant le démarrage)
+  i2c_busInit();
+  bool outputsOk = io_earlyInit();
+
   Serial0.begin(115200);   // journal série sur UART0 (bornes RXD/TXD du Waveshare)
   delay(100);
   logbuf_init();
@@ -42,14 +48,12 @@ void setup() {
   config_load();
   diag_init();
   LOG("Cause du demarrage : %s", diag_resetReasonText());
-  if (BOARD_HAS_I2C) {   // bus partagé : écran, RTC, TCA9554 des sorties
-    Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
-    Wire.setTimeOut(20);
-  }
+  if (!outputsOk) LOG("Sorties : TCA9554 muet en 0x%02X, état des sorties inconnu", I2C_ADDR_TCA9554);
   rtc_init();
   capture_init();
   sd_init();
   buzzer_init();
+  io_start();   // entrées, alarmes, sorties et buzzer : tâche temps réel du cœur 1
   ui_init();
   usb_init();
   in0183_init();
@@ -75,7 +79,7 @@ void loop() {
   webui_loop();
   display_loop();
   ui_loop();
-  buzzer_loop();
+  io_loop();
   stats_tick();
   capture_loop();
   delay(1);   // laisse respirer les tâches WiFi

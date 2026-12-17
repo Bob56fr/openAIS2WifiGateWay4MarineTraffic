@@ -2,6 +2,7 @@
 // Copyright (C) 2026 RF-DIY.COM
 #pragma once
 
-// LED d'état et bouton SW1 (appui court : écran ; appui 10 s : configuration usine)
+// LED d'état et bouton BOOT (appui court : acquitter les alarmes, sinon écran ; 3 s : point d'accès ;
+// 10 s : configuration usine)
 void ui_init();
 void ui_loop();

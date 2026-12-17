@@ -60,9 +60,20 @@
 #define PIN_SD_CMD        47
 #define PIN_SD_D0         45
 
-// Matériel de la carte pas encore utilisé par le firmware (lot 2)
-#define PIN_DI1           4    // DI1 à DI8 optocouplées : GPIO4 à GPIO11
-#define PIN_DI_COUNT      8
+// Entrées DI1 à DI8 optocouplées (GPIO4 à GPIO11) et sorties DO1 à DO8 (Darlington en tirage, 500 mA,
+// commandées par le TCA9554 : bit 0 = DO1). Lot 2.
+#define BOARD_HAS_DI      1
+#define BOARD_HAS_DO      1
+#define DI_COUNT          8
+#define DO_COUNT          8
+#define PIN_DI_LIST       {4, 5, 6, 7, 8, 9, 10, 11}
+// Polarités NON DOCUMENTÉES par Waveshare (ni schéma ni notice) : déduites de la démo, À VÉRIFIER sur la carte
+// (page « Entrées et sorties » de la console : état brut de chaque entrée, test de chaque sortie).
+//   Entrées : tirage interne vers le haut (INPUT_PULLUP, comme la démo) ; contact fermé supposé lu à 0.
+//   Sorties : bit à 1 = sortie active (la démo appelle Dout_Open() l'écriture d'un 1).
+#define DI_CLOSED_LEVEL   LOW
+#define DO_ACTIVE_BIT     1
+
 // PSRAM octale du module N16R8 : GPIO35 à GPIO37 réservés.
 // Libres sur bornes : GPIO43/44 (RXD/TXD, UART0 : journal série pour l'instant), GPIO1.
 // Borne IO0 = GPIO0 = bouton BOOT, utilisé comme bouton de configuration : rien à y brancher (démarrage en mode

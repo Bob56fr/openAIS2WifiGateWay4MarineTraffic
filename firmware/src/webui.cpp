@@ -11,6 +11,7 @@
 #include "capture.h"
 #include "config.h"
 #include "diag.h"
+#include "io.h"
 #include "log.h"
 #include "net.h"
 #include "notify.h"
@@ -189,6 +190,17 @@ static void handleRoot() {
          ".alerte{background:#fff3cd}.erreur{background:#f8d7da}.lu{color:#888}"
          ".badge{background:#d9534f;color:#fff;border-radius:8px;padding:0 8px;font-size:.7em}"
          "code{font-size:.85em}</style></head><body><h1>Passerelle AIS</h1>");
+  {
+    IoSnapshot io;
+    io_snapshot(io);
+    if (io.sounding) {
+      h += "<p class='erreur'><b>ALARME</b> :";
+      for (int i = 0; i < IO_ALARMS; i++)
+        if (io.state[i] == alarms::State::Alarm || io.state[i] == alarms::State::Cleared)
+          h += " " + esc(io_alarmName(i)) + ",";
+      h += F(" <a href='/io'>détails</a></p><form method='post' action='/io/ack'><button>Acquitter les alarmes</button></form>");
+    }
+  }
   if (notify_unacked())
     h += "<p class='alerte'><a href='#notif'>" + String(notify_unacked()) + " notification(s) non lue(s)</a></p>";
 
@@ -239,6 +251,13 @@ static void handleRoot() {
                        : String("absente ou illisible")) +
          "</td></tr>";
   if (BOARD_HAS_RTC) h += "<tr><td>Horloge (RTC)</td><td>" + String(rtc_present() ? rtc_stateText() : "absente") + "</td></tr>";
+  if (BOARD_HAS_DI || BOARD_HAS_DO) {
+    IoSnapshot io;
+    io_snapshot(io);
+    h += "<tr><td>Entrées et sorties</td><td><a href='/io'>" + String(io.sounding ? "ALARME" : "pas d'alarme") +
+         "</a>, surveillance " + (io.armed ? "armée" : "désarmée") + ", sorties " +
+         (io.outputsOk ? "OK" : "EN DÉFAUT") + "</td></tr>";
+  }
   h += "<tr><td>Fonctionnement</td><td>" + String(millis() / 60000) + " min</td></tr></table>";
   if (BOARD_HAS_BUZZER || BOARD_HAS_SD) {
     h += "<p>";
@@ -543,6 +562,122 @@ String webui_statusJson() {
 
 static void handleStatusJson() { s_web.send(200, "application/json", webui_statusJson()); }
 
+// --- Entrées, sorties et alarmes (lot 2) --------------------------------------------------------------
+static const char* const ROLE_TEXT[alarms::ROLE_COUNT] = {
+    "Désactivée", "Alarme permanente", "Alarme si la surveillance est armée (intrusion)",
+    "Compteur de cycles (pompe de cale)", "Bouton d'acquittement"};
+
+static String ioStatusHtml() {
+  IoSnapshot s;
+  io_snapshot(s);
+  String h;
+  h.reserve(3000);
+  h += "<p>Surveillance (intrusion) : <b>" + String(s.armed ? "armée" : "désarmée") + "</b>";
+  if (s.sounding) h += " — <b class='erreur'>" + String(s.sounding) + " alarme(s) en cours</b>";
+  h += "</p><table><tr><th>Entrée</th><th>Contact</th><th>Rôle</th><th>État</th></tr>";
+  for (int i = 0; i < IO_INPUTS; i++) {
+    const alarms::InputConfig& c = g_cfg.io.in[i];
+    bool snd = s.state[i] == alarms::State::Alarm || s.state[i] == alarms::State::Cleared;
+    h += String("<tr class='") + (snd ? "erreur" : (s.state[i] != alarms::State::Normal ? "alerte" : "")) +
+         "'><td>" + esc(io_alarmName(i)) + "</td><td>" + ((s.closed >> i) & 1 ? "fermé" : "ouvert") +
+         ((s.active >> i) & 1 && c.role ? " (défaut)" : "") + "</td><td>" +
+         ROLE_TEXT[c.role < alarms::ROLE_COUNT ? c.role : 0] + "</td><td>" + alarms::stateText(s.state[i]);
+    if (c.role == (uint8_t)alarms::Role::Counter)
+      h += ", " + String(s.cycles[i]) + " cycle(s) dans l'heure (max " + String(c.maxPerHour) + ")";
+    h += "</td></tr>";
+  }
+  h += "<tr><td>" + io_alarmName(IO_FAULT_INDEX) + "</td><td colspan='2'>" +
+       (s.outputsOk ? String("TCA9554 OK") : String("TCA9554 muet")) + ", " + String(s.outputErrors) +
+       " erreur(s)</td><td>" + alarms::stateText(s.state[IO_FAULT_INDEX]) + "</td></tr></table>";
+  h += "<p>Sorties : ";
+  for (int i = 0; i < 8; i++) h += "DO" + String(i + 1) + ((s.outputs >> i) & 1 ? " <b>active</b>" : " repos") + (i < 7 ? ", " : "");
+  return h + "</p>";
+}
+
+static void handleIoStatus() { s_web.send(200, "text/html; charset=utf-8", ioStatusHtml()); }
+
+static void handleIoPage() {
+  String h;
+  h.reserve(14000);
+  h += F("<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"
+         "<meta name='viewport' content='width=device-width,initial-scale=1'><title>Entrées et sorties</title><style>"
+         "body{font-family:sans-serif;max-width:640px;margin:auto;padding:8px}"
+         "fieldset{margin:12px 0}label{display:block;margin:6px 0}input[type=text],input[type=number],"
+         "select{width:100%;box-sizing:border-box}.cb input{width:auto}.cb{display:inline-block;margin-right:10px}"
+         "table{border-collapse:collapse}td,th{padding:2px 8px;text-align:left}"
+         ".alerte{background:#fff3cd}.erreur{background:#f8d7da}button{min-height:36px}</style></head><body>"
+         "<p><a href='/'>&larr; Console</a></p><h1>Entrées, sorties et alarmes</h1><div id='etat'>");
+  h += ioStatusHtml();
+  h += F("</div><p><form method='post' action='/io/ack' style='display:inline'><button>Acquitter les alarmes</button></form> ");
+  h += String("<form method='post' action='/io/arm' style='display:inline'><input type='hidden' name='on' value='") +
+       (g_cfg.ioArmed ? "0'><button>Désarmer la surveillance" : "1'><button>Armer la surveillance") +
+       "</button></form></p>";
+  h += F("<p>Le bouton BOOT de la carte (appui court) acquitte aussi les alarmes. Une alarme sonne jusqu'à "
+         "l'acquittement, même si le défaut disparaît.</p>"
+         "<h2>Tester une sortie (2 s)</h2><form method='post' action='/io/test'>");
+  for (int i = 0; i < 8; i++) h += "<button name='n' value='" + String(i) + "'>DO" + String(i + 1) + "</button> ";
+  h += F("</form><p>Avant de brancher une sirène : vérifier avec une LED et une résistance de 1 kΩ (entre le +12 V et "
+         "la sortie) que la sortie s'allume au test et reste éteinte au démarrage de la carte.</p>");
+
+  h += F("<h2>Réglages</h2><form method='post' action='/io/save'>"
+         "<p>Contact <b>normalement fermé</b> conseillé pour les alarmes importantes : un fil coupé déclenche "
+         "l'alarme au lieu de la masquer. Suggestions : DI1 niveau haut de cale (NF, 5 s), DI2 pompe de cale "
+         "(compteur, 4 par heure), DI3 fumée ou gaz (NF, immédiate), DI5 descente (intrusion, NF, 10 s), "
+         "DI8 bouton d'acquittement.</p>");
+  static const int prios[] = {0, 1};
+  static const char* const prioTxt[] = {"Urgente (buzzer continu)", "Avertissement (3 bips toutes les 30 s)"};
+  static const int roles[] = {0, 1, 2, 3, 4};
+  for (int i = 0; i < IO_INPUTS; i++) {
+    const alarms::InputConfig& c = g_cfg.io.in[i];
+    String k = String(i);
+    h += "<fieldset><legend>DI" + String(i + 1) + "</legend>";
+    h += input("Nom (23 caractères)", "nm" + k, g_cfg.io.name[i]);
+    h += select("Rôle", ("ro" + k).c_str(), c.role, roles, ROLE_TEXT, alarms::ROLE_COUNT);
+    h += checkbox("Contact normalement fermé (le défaut est le contact ouvert)", "nc" + k, c.normallyClosed);
+    h += input("Temporisation (s)", "de" + k, String(c.delayS), "number");
+    h += select("Priorité", ("pr" + k).c_str(), c.priority, prios, prioTxt, 2);
+    h += input("Compteur : nombre maximal de cycles par heure", "mx" + k, String(c.maxPerHour), "number");
+    h += "<p>Sorties activées pendant l'alarme : ";
+    for (int b = 0; b < 8; b++)
+      h += checkbox(("DO" + String(b + 1)).c_str(), "o" + k + "_" + String(b), (c.outputs >> b) & 1);
+    h += "</p></fieldset>";
+  }
+  h += "<fieldset><legend>Toutes les alarmes</legend>" +
+       input("Rappel après un acquittement si le défaut dure (min, 0 = jamais)", "rem",
+             String(g_cfg.io.reminderMin), "number") +
+       "</fieldset>";
+  h += F("<button type='submit'>Enregistrer (sans redémarrer)</button></form>"
+         "<script>setInterval(()=>fetch('/io/status').then(r=>{if(r.redirected)location.reload();else return r.text()})"
+         ".then(t=>{if(t)document.getElementById('etat').innerHTML=t}).catch(()=>{}),2000)</script>");
+  h += footer(true) + "</body></html>";
+  s_web.send(200, "text/html; charset=utf-8", h);
+}
+
+static void handleIoSave() {
+  for (int i = 0; i < IO_INPUTS; i++) {
+    String k = String(i);
+    alarms::InputConfig& c = g_cfg.io.in[i];
+    String name;
+    for (char ch : s_web.arg("nm" + k))
+      if ((uint8_t)ch >= 0x20) name += ch;
+    strlcpy(g_cfg.io.name[i], name.c_str(), IO_NAME_LEN);   // coupe au besoin (UTF-8 : au pire un caractère abîmé)
+    long role = s_web.arg("ro" + k).toInt();
+    c.role = (uint8_t)(role >= 0 && role < alarms::ROLE_COUNT ? role : 0);
+    c.normallyClosed = s_web.hasArg("nc" + k);
+    c.delayS = (uint16_t)constrain(s_web.arg("de" + k).toInt(), 0, 3600);
+    c.priority = s_web.arg("pr" + k).toInt() == 1 ? 1 : 0;
+    c.maxPerHour = (uint8_t)constrain(s_web.arg("mx" + k).toInt(), 1, 60);
+    c.outputs = 0;
+    for (int b = 0; b < 8; b++)
+      if (s_web.hasArg("o" + k + "_" + String(b))) c.outputs |= 1 << b;
+  }
+  g_cfg.io.reminderMin = (uint16_t)constrain(s_web.arg("rem").toInt(), 0, 1440);
+  config_save();
+  io_applyConfig();
+  LOG("Réglages des entrées enregistrés");
+  redirect("/io");
+}
+
 // --- Diagnostic : archive ZIP envoyée au fil de l'eau ---------------------------------------------
 void main_serviceIo();
 
@@ -707,8 +842,8 @@ static void onAuth(const char* uri, HTTPMethod m, void (*fn)()) {
 }
 
 void webui_init() {
-  static const char* headers[] = {"Cookie"};
-  s_web.collectHeaders(headers, 1);
+  static const char* headers[] = {"Cookie", "Referer"};
+  s_web.collectHeaders(headers, 2);
   s_web.on("/login", HTTP_GET, [] { handleLoginPage(); });
   s_web.on("/login", HTTP_POST, handleLogin);
   s_web.on("/logout", HTTP_POST, handleLogout);
@@ -728,6 +863,23 @@ void webui_init() {
   onAuth("/buzzer", HTTP_POST, [] {
     buzzer_beep(1000);
     redirect("/");
+  });
+  onAuth("/io", HTTP_GET, handleIoPage);
+  onAuth("/io/status", HTTP_GET, handleIoStatus);
+  onAuth("/io/save", HTTP_POST, handleIoSave);
+  onAuth("/api/io", HTTP_GET, [] { s_web.send(200, "application/json", io_statusJson()); });
+  onAuth("/io/ack", HTTP_POST, [] {
+    LOG("Console : alarmes acquittées");
+    io_ackAll();
+    redirect(s_web.header("Referer").endsWith("/io") ? "/io" : "/");
+  });
+  onAuth("/io/arm", HTTP_POST, [] {
+    io_setArmed(s_web.arg("on") == "1");
+    redirect("/io");
+  });
+  onAuth("/io/test", HTTP_POST, [] {
+    if (s_web.hasArg("n")) io_testOutput(s_web.arg("n").toInt(), 2000);
+    redirect("/io");
   });
   onAuth("/sd/mount", HTTP_POST, [] {
     sd_mount();

@@ -96,9 +96,11 @@ ou VS Code et jamais depuis Git Bash, plateforme pioarduino à figer si une mise
 
 ## État actuel
 
-Firmware v0.7.2 : lot 1 livré et validé sur la carte par l'utilisateur le 2026-12-17 (journal, entrée 8). SUIVANT :
-lot 2 (entrées DI, sorties DO par le TCA9554, alarmes sur contacts secs). Alertes vers les téléphones : D5 revue
-(WiFi du bord, réveil FCM sans contenu, VPS), donc pas de ntfy depuis le module.
+Firmware v0.8.0 : lot 2 livré (journal, entrée 9) : entrées DI, sorties DO (TCA9554), alarmes sur contacts secs
+dans une tâche temps réel du cœur 1. Compile, tests PC OK ; essais sur la carte à faire par l'utilisateur, dont
+les polarités DI/DO (non documentées par Waveshare). SUIVANT : validation du lot 2, puis lot 2b (journaux et
+boîte noire). Alertes vers les téléphones : D5 revue (WiFi du bord, réveil FCM sans contenu, VPS) et D14 (point
+d'accès permanent), donc pas de ntfy depuis le module.
 
 ## Projets liés
 

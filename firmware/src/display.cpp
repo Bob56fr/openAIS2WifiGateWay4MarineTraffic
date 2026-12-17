@@ -4,6 +4,7 @@
 #include <U8g2lib.h>
 #include <WiFi.h>
 #include <Wire.h>
+#include "i2c_bus.h"
 #include "config.h"
 #include "log.h"
 #include "notify.h"
@@ -60,6 +61,8 @@ static void attachIfPresent() {
 
 void display_init() {   // Wire est initialisé par main (bus partagé avec la RTC et le TCA9554)
   if (!BOARD_HAS_I2C) return;
+  I2cLock lock;
+  if (!lock.ok()) return;
   attachIfPresent();
   s_lastProbe = millis();
   if (!g_cfg.configured) s_page = P_AP;
@@ -67,6 +70,8 @@ void display_init() {   // Wire est initialisé par main (bus partagé avec la R
 
 void display_onButton() {
   if (!s_present) return;
+  I2cLock lock;
+  if (!lock.ok()) return;
   if (s_sleeping) wake();
   else {
     s_page = (s_page + 1) % P_COUNT;
@@ -180,6 +185,8 @@ static void draw() {
 
 void display_loop() {
   if (!BOARD_HAS_I2C) return;
+  I2cLock lock(50);   // bus pris par les sorties : on dessinera au prochain tour
+  if (!lock.ok()) return;
   uint32_t now = millis();
 
   // Détection / perte de l'écran

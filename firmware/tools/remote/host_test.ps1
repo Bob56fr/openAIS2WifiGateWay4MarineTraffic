@@ -20,3 +20,7 @@ if ($LASTEXITCODE -ne 0) { "BUILD FAILED"; exit 1 }
 if ($LASTEXITCODE -ne 0) { "BUILD FAILED (zip)"; exit 1 }
 & "$out\test_zip.exe" "$out\test.zip"
 & $py "$fw\test\host\check_zip.py" "$out\test.zip"
+& $py -m ziglang c++ -std=c++17 -O1 -Wall -I"$fw\lib\alarm\src" "$fw\test\host\test_alarm.cpp" "$fw\lib\alarm\src\AlarmLogic.cpp" -o "$out\test_alarm.exe" 2>&1 | ForEach-Object { "$_" }
+if ($LASTEXITCODE -ne 0) { "BUILD FAILED (alarmes)"; exit 1 }
+& "$out\test_alarm.exe"
+if ($LASTEXITCODE -ne 0) { "TESTS ALARMES EN ECHEC"; exit 1 }
