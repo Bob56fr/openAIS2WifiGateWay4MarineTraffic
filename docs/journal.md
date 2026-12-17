@@ -116,3 +116,10 @@ mais la page ne donnait l'adresse IP qu'après « Envoyer les réglages », inut
 « Se connecter à la passerelle » lit maintenant l'état réseau (`GET`, ligne `NET`) et affiche le WiFi, l'adresse
 de la console et l'IP, ou la dernière erreur WiFi s'il n'y a pas encore de réseau. Syntaxe vérifiée par Node ;
 essai dans le navigateur à faire. Firmware inchangé (0.7.2).
+
+## 8. Lot 1 validé par l'utilisateur (2026-12-17) — firmware 0.7.2
+
+Essais sur la carte faits par l'utilisateur : installation et réinstallation par la page (réglages conservés),
+WiFi et console sur http://passerelle.local, mot de passe, état Ethernet / SD / RTC, buzzer, bouton BOOT.
+Lot 1 validé. Décisions du jour : D5 revue (alertes par FCM sans contenu, WiFi du bord et VPS), D13 (service
+bateau sur server-23 pour le moment). SUIVANT : lot 2 (entrées DI, sorties DO, alarmes).
