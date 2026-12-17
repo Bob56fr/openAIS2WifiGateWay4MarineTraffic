@@ -17,9 +17,9 @@ Chaque décision porte un numéro, sa date et son origine. On n'en supprime jama
 | D10 | 2026-12-16 | Le module industriel Waveshare ESP32-S3-POE-ETH-8DI-8DO est la seule carte : pas de fabrication de carte, carte porteuse v1 abandonnée. Environnement `devkitc1u`, `pins_devkitc1u.h` et `docs/carte-porteuse-v1.md` retirés (restent dans l’historique git) ; le mécanisme de capacités par carte est conservé. Module relu le 2026-12-16 : N16R8 (flash 16 Mo, PSRAM 8 Mo), USB Serial/JTAG natif. | Utilisateur |
 | D11 | 2026-12-16 | Enregistrement sur carte SD à deux niveaux : journaux longue durée filtrés (journal du bateau échantillonné, AIS filtré, événements) et boîte noire de 24 h glissantes à pleine précision, tout le trafic brut y compris NMEA 2000, figée sur incident. Lot 2b. | Utilisateur (exigence, 24 h), proposition du cahier (filtres, formats) |
 | D12 | 2026-12-16 | Installation par une page web (Chrome ou Edge sur ordinateur, Web Serial) : flashage par esptool-js puis réglages envoyés par le câble USB (WiFi du bord, mot de passe de la console), sans point d'accès ouvert ni mot de passe d'usine. Point d'accès seulement à l'installation, en secours (aucun réseau depuis 2 min) ou sur un appui de 3 s sur BOOT ; sinon client WiFi. Bouton BOOT : 3 s point d'accès, 10 s retour usine. Mot de passe de la console dès le lot 1. Page testée en local au lot 1, publiée sur GitHub Pages au lot 3. | Utilisateur (installation par le navigateur, point d'accès limité à l'installation), proposition (protocole USB, mot de passe, bouton) |
+| D13 | 2026-12-17 | Service bateau (lot 6) hébergé pour le moment sur `server-23` (Canada), à côté des services d'openRemoteTRX. Un VPS en France (RGPD) reste possible plus tard : le module et l'application ne connaissent que le nom DNS dédié. | Utilisateur |
 
 ## Questions ouvertes
 
-- Hébergement du service bateau : `server-23` (Canada) ou un VPS OVH en France pour simplifier le RGPD.
 - Cartes du SHOM : licence à lire avant toute intégration.
 - Rôle du cavalier « NC / USB-OUT » près des bornes SDA/SCL du Waveshare ; tensions maximales des entrées et des sorties ; résistance de terminaison CAN sur la carte.
