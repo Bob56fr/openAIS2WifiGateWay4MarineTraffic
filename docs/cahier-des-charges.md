@@ -1,6 +1,8 @@
 # Cahier des charges : passerelle marine ESP32-S3
 
-Version 1.2 du 2026-12-17 (v1 complétée par D10 : le Waveshare seule carte, D11 : journaux et boîte noire, D12 : installation par le navigateur), issue du document de travail « Passerelle marine ESP32-S3 : architecture et câblage » (https://claude.ai/artifact/FKZbSs7TenN2PoaT1xkde5). Toute déviation est proposée, justifiée, puis notée dans `docs/decisions.md`.
+Version 1.3 du 2026-12-17 (v1 complétée par D10 : le Waveshare seule carte, D11 : journaux et boîte noire, D12 : installation par le navigateur ; v1.3 : D5 revue, alertes des téléphones par FCM sans contenu et par liaison locale, D14 : point d'accès permanent), issue du document de travail « Passerelle marine ESP32-S3 : architecture et câblage » (https://claude.ai/artifact/FKZbSs7TenN2PoaT1xkde5). Toute déviation est proposée, justifiée, puis notée dans `docs/decisions.md`.
+
+**D5 revue (2026-12-17).** Le module n'envoie plus rien à ntfy. Les téléphones sont prévenus par la liaison locale (WiFi du bord ou point d'accès permanent du module) et, à distance, par le VPS : réveil par Firebase Cloud Messaging sans contenu, l'alerte chiffrée étant lue ensuite. Là où ce cahier parle de ntfy pour les téléphones, lire ces canaux ; ntfy reste l'outil d'alerte du VPS lui-même.
 
 ## Point de départ : les projets existants
 
@@ -91,6 +93,8 @@ Les fonctions temps réel (bus, alarmes) tournent sur le cœur 1. Tout ce qui to
 La console est une petite application web servie par l’ESP32 lui-même, sans dépendance à internet. Elle s’ouvre à l’adresse `http://passerelle.local` (mDNS) ou à l’adresse IP fixe de la carte.
 
 **Installation (D12).** Une page web d'installation, ouverte dans Chrome ou Edge sur un ordinateur, flashe la carte par le câble USB (Web Serial, esptool-js), puis lui envoie par le même câble le WiFi du bord et le mot de passe de la console. Elle affiche ensuite l'adresse de la console et le point d'accès de secours. Il n'y a ni point d'accès ouvert ni mot de passe d'usine : avoir le câble en main suffit pour régler le module. Ensuite, le module est client du WiFi du bord ; son point d'accès ne s'allume qu'à l'installation, en secours (aucun réseau depuis 2 min) ou sur un appui de 3 s sur le bouton BOOT. Un appui de 10 s remet la configuration d'usine.
+
+**Bord sans routeur (D14).** Un réglage « point d'accès permanent » garde le point d'accès du module allumé en continu, avec ou sans WiFi du bord (point d'accès et client en même temps). Les téléphones s'y connectent et gardent leur 4G ou 5G pour internet ; l'application ouvre sa liaison locale sur ce WiFi. Sans réseau du bord, le module n'a pas internet : ni agrégateurs ni VPS, mais l'alarme locale et les téléphones à bord fonctionnent. Protégé par WPA2 et le mot de passe unique tiré au premier démarrage, en plus du chiffrement de bout en bout. Le Bluetooth Low Energy reste une option pour plus tard.
 
 **Pages proposées**
 
@@ -317,7 +321,7 @@ Je conseille Kotlin avec Jetpack Compose, la pile de l’application openRemoteT
 - **Mouillage :** carte OpenStreetMap avec l’ancre, le cercle et la trace. Armer, désarmer, changer le rayon.
 - **Alarmes :** liste en cours, acquittement, historique, réglage de chaque entrée.
 - **Réglages :** les mêmes que la console web locale.
-- **Alerte :** notification ntfy en priorité maximale (l’application ntfy est déjà sur ton téléphone), puis, dans une seconde étape, notification propre à l’application sur un canal « alarme », en plein écran et sonore même en mode Ne pas déranger (autorisation à accorder une fois).
+- **Alerte (D5 revue) :** à bord, liaison locale directe avec le module (WiFi du bord ou point d'accès permanent), avec battement de cœur : sans nouvelles du module pendant la veille, le téléphone sonne lui-même (« liaison perdue ») ; bouton « je quitte le bord ». À distance, réveil par FCM en priorité haute, sans contenu. Notification sur un canal « alarme », sonore même en mode Ne pas déranger (restrictions d'Android 14 et suivants à vérifier). L'alerte est répétée jusqu'à l'acquittement, le premier acquittement l'arrête partout.
 
 L’application peut être installée directement par fichier APK, ou diffusée en test interne sur Google Play (compte développeur à 25 $ une seule fois).
 
@@ -475,13 +479,13 @@ Le développement se fait par lots dans le dépôt public `Bob56fr/openAIS2WifiG
 
 1. **Lot 0, dépôt :** git, licence, `CLAUDE.md`, ce cahier des charges, journal ; environnement PlatformIO pour la carte Waveshare avec son fichier de broches et de capacités ; retrait de la DevKitC (D10).
 2. **Lot 1, portage sur le Waveshare :** CAN sur GPIO2/3, entrée 0183 sur le RS485 (GPIO17/18, sens GPIO21), Ethernet W5500, LED RGB, buzzer, carte SD ; toutes les fonctions de la v0.4 vérifiées sur cette carte.
-3. **Lot 2, entrées, sorties et alarmes :** 8 contacts secs (anti-rebond, logique, temporisation), sorties par le TCA9554, buzzer, notifications ntfy.
+3. **Lot 2, entrées, sorties et alarmes :** 8 contacts secs (anti-rebond, logique, temporisation), sorties par le TCA9554, buzzer, acquittement, file d'attente des alertes (envoi aux téléphones aux lots 6 et 7, D5 revue).
 4. **Lot 2b, journaux et boîte noire :** journaux longue durée filtrés, boîte noire de 24 h, figement sur incident, téléchargement et export GPX ; mesure des volumes réels sur le bateau.
 5. **Lot 3, mises à jour :** GitHub Actions, Releases signées Ed25519, OTA A/B avec retour automatique, déclenchée depuis la console.
 6. **Lot 4, passerelle complète :** mode nœud NMEA 2000, second port 0183 en RS422 sur les bornes RXD/TXD, conversions dans les deux sens, règles anti-boucle.
 7. **Lot 5, mouillage :** cercle, polygones et zones dangereuses, alarmes de vent, de chasse et de profondeur, carte dans la console locale.
-8. **Lot 6, service sur le VPS :** nom dédié, broker, appairage, chiffrement de bout en bout, ntfy auto-hébergé, tests d’isolement.
-9. **Lot 7, application Android :** tableau de bord, carte et cache, alarmes à plusieurs, gestion de l’équipage.
+8. **Lot 6, service sur le VPS :** nom dédié, broker, appairage, chiffrement de bout en bout, réveil des téléphones par FCM sans contenu, tests d’isolement ; point d'accès permanent (D14).
+9. **Lot 7, application Android :** tableau de bord, carte et cache, alarmes à plusieurs, gestion de l’équipage, liaison locale avec le module (WiFi du bord ou point d'accès permanent).
 10. **Lot 8, bord :** IMU, coffret, protection d’alimentation, plusieurs semaines d’essais réels avant de compter sur l’alarme.
 
 ### Risques et parades
