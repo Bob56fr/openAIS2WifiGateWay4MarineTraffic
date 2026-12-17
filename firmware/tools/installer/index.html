@@ -249,6 +249,18 @@ $("connecter").onclick = async () => {
       ? "Un mot de passe existe déjà : laisser vide pour le garder."
       : "À noter : il sera demandé à chaque connexion à la console.";
     $("reglages").hidden = false;
+    // carte déjà réglée : on donne tout de suite son état réseau (adresse IP), sans rien renvoyer
+    try {
+      await link.send("#AISGW GET");
+      const net = fields(await link.wait(/^#AISGW NET /, 2000));
+      const ip = net.ip !== "-" ? net.ip : net.eth;
+      message(ip !== "-"
+        ? ["Connectée" + (net.wifi !== "-" ? " au WiFi « " + net.wifi + " »" : " par l'Ethernet") + ".",
+           "Console : " + net.url + "  (ou http://" + ip + " si l'adresse en .local ne s'ouvre pas)"]
+        : ["Pas encore de réseau" + (net.last_wifi_error && net.last_wifi_error !== "-"
+             ? " (dernière erreur WiFi : " + net.last_wifi_error + ")" : "") + "."],
+        ip !== "-" ? "ok" : "erreur");
+    } catch {}   // ancien firmware ou réponse lente : les réglages restent possibles
   } catch (e) {
     if (link) { await link.close(); link = null; }   // libérer le port pour un nouvel essai
     message(["Connexion impossible : " + e.message], "erreur");

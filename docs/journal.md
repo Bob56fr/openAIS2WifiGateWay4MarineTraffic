@@ -108,3 +108,11 @@ Constaté par l'utilisateur (carte revenue à « non réglée » après une réi
 table de partitions de l'image (0x8000) et, sans la case, n'écrit pas la zone NVS (deux morceaux : avant et après).
 Vérifié avec Node sur l'image 0.7.2 (NVS trouvée en 0x9000-0xE000) ; essai dans le navigateur à faire.
 Firmware inchangé (0.7.2).
+
+## 7. Page d'installation : adresse IP affichée dès la connexion (2026-12-17)
+
+Essai de l'utilisateur : réinstallation sans effacement réussie, réglages conservés (LED verte fixe : internet),
+mais la page ne donnait l'adresse IP qu'après « Envoyer les réglages », inutile sur une carte déjà réglée.
+« Se connecter à la passerelle » lit maintenant l'état réseau (`GET`, ligne `NET`) et affiche le WiFi, l'adresse
+de la console et l'IP, ou la dernière erreur WiFi s'il n'y a pas encore de réseau. Syntaxe vérifiée par Node ;
+essai dans le navigateur à faire. Firmware inchangé (0.7.2).
