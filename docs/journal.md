@@ -99,3 +99,12 @@ La cause de la première coupure reste inconnue (à surveiller avec `last_wifi_e
 Accès depuis le PC de travail impossible avec son VPN WireGuard actif : son blocage du trafic hors tunnel coupe
 aussi le réseau local (même la Livebox ne répond pas) ; rien à voir avec la carte.
 Tests PC 33/33, compilation OK.
+
+## 6. Page d'installation : réglages effacés par une réinstallation (2026-12-17)
+
+L'étape 1 sans « Effacer toute la mémoire » effaçait quand même le WiFi et le mot de passe de la console :
+l'image complète (`firmware.factory.bin`, écrite à l'adresse 0) remplit la partition NVS (0x9000-0xE000) de 0xFF.
+Constaté par l'utilisateur (carte revenue à « non réglée » après une réinstallation). La page lit maintenant la
+table de partitions de l'image (0x8000) et, sans la case, n'écrit pas la zone NVS (deux morceaux : avant et après).
+Vérifié avec Node sur l'image 0.7.2 (NVS trouvée en 0x9000-0xE000) ; essai dans le navigateur à faire.
+Firmware inchangé (0.7.2).

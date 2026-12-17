@@ -36,7 +36,8 @@ ouvrir cette page dans Chrome ou Edge sur un ordinateur.</p>
   <label>Fichier du firmware complet (<code>firmware.factory.bin</code>)
     <input type="file" id="fichier" accept=".bin"></label>
   <label class="cb"><input type="checkbox" id="toutEffacer"> Effacer toute la mémoire avant (première
-    installation sur une carte neuve, ou pour repartir de zéro : les réglages sont perdus ; environ 1 min de plus)</label>
+    installation sur une carte neuve, ou pour repartir de zéro : les réglages sont perdus ; environ 1 min de plus).
+    Sans cette case, le WiFi et le mot de passe de la console sont conservés.</label>
   <button id="installer">Installer le firmware</button>
   <progress id="progression" value="0" max="100" hidden></progress>
   <p class="note">Déjà installé ? Passer directement à l'étape 2.</p>
@@ -102,6 +103,18 @@ async function choosePort() {
   return navigator.serial.requestPort({ filters: [{ usbVendorId: ESPRESSIF_VID }] });
 }
 
+// Zone des réglages (partition NVS) d'après la table de partitions contenue dans l'image (0x8000, entrées de 32
+// octets : magic AA 50, type, sous-type, offset et taille en little-endian). L'image complète la remplit de 0xFF :
+// l'écrire telle quelle effacerait le WiFi et le mot de passe de la console.
+function nvsRange(img) {
+  for (let p = 0x8000; p + 32 <= Math.min(img.length, 0x9000); p += 32) {
+    if (img[p] !== 0xaa || img[p + 1] !== 0x50) break;
+    const v = new DataView(img.buffer, img.byteOffset + p);
+    if (img[p + 2] === 0x01 && img[p + 3] === 0x02) return { start: v.getUint32(4, true), end: v.getUint32(4, true) + v.getUint32(8, true) };
+  }
+  return null;
+}
+
 // --- Étape 1 : flashage par esptool-js ------------------------------------------------------
 $("installer").onclick = async () => {
   const f = $("fichier").files[0];
@@ -120,11 +133,22 @@ $("installer").onclick = async () => {
     if (!/ESP32-S3/i.test(chip)) throw new Error("ce n'est pas un ESP32-S3 (" + chip + ")");
     const bar = $("progression");
     bar.hidden = false;
+    const eraseAll = $("toutEffacer").checked;
+    let fileArray = [{ data, address: 0 }];
+    if (!eraseAll) {   // garder les réglages : on n'écrit pas la zone NVS
+      const nvs = nvsRange(data);
+      if (!nvs || nvs.start >= data.length) throw new Error("table de partitions illisible dans l'image");
+      fileArray = [{ data: data.subarray(0, nvs.start), address: 0 }];
+      if (nvs.end < data.length) fileArray.push({ data: data.subarray(nvs.end), address: nvs.end });
+      journal("Réglages conservés : zone 0x" + nvs.start.toString(16) + "-0x" + nvs.end.toString(16) + " non écrite");
+    }
     await loader.writeFlash({
-      fileArray: [{ data, address: 0 }],
+      fileArray,
       flashMode: "keep", flashFreq: "keep", flashSize: "keep",
-      eraseAll: $("toutEffacer").checked, compress: true,
-      reportProgress: (_i, written, total) => { bar.value = Math.round(100 * written / total); },
+      eraseAll, compress: true,
+      reportProgress: (i, written, total) => {
+        bar.value = Math.round(100 * (i + written / total) / fileArray.length);
+      },
     });
     await loader.after("hard_reset");
     message(["Firmware installé. La carte redémarre : passer à l'étape 2."], "ok");

@@ -63,7 +63,10 @@ python firmware/tools/installer/serve.py   # depuis n'importe quel dossier ; pui
 Windows il peut servir les `.js` en `text/plain`, que Chrome refuse de charger.)
 
 1. **Installer le firmware** : choisir `firmware.factory.bin`, cliquer, choisir le port USB de la carte. Première
-   installation sur une carte neuve (démo Waveshare) : cocher « Effacer toute la mémoire ».
+   installation sur une carte neuve (démo Waveshare) : cocher « Effacer toute la mémoire ». Sans cette case, la page
+   n'écrit pas la zone des réglages (partition NVS, lue dans la table de partitions de l'image) : WiFi et mot de passe
+   de la console sont conservés. Attention : `esptool write-flash 0 firmware.factory.bin` les efface, car l'image
+   complète remplit cette zone de 0xFF.
 2. **Régler la passerelle** : se connecter, indiquer le WiFi du bord et le mot de passe de la console (ou en faire
    proposer un), envoyer. La passerelle redémarre ; la page affiche l'adresse de la console (`http://passerelle.local`
    et son adresse IP) et le point d'accès de secours.
